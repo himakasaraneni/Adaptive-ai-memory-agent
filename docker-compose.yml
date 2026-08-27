@@ -8,6 +8,14 @@ services:
     environment:
       AAMA_ENVIRONMENT: development
       AAMA_QDRANT_URL: http://qdrant:6333
+      AAMA_QDRANT_COLLECTION: adaptive_memories_v1
+      AAMA_QDRANT_TIMEOUT_SECONDS: "5"
+      AAMA_EMBEDDING_MODEL: BAAI/bge-small-en-v1.5
+      AAMA_EMBEDDING_DIMENSIONS: "384"
+      AAMA_EMBEDDING_CACHE_PATH: /opt/fastembed-cache
+    depends_on:
+      qdrant:
+        condition: service_healthy
     ports:
       - "8000:8000"
     healthcheck:

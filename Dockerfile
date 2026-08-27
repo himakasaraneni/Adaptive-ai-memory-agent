@@ -13,6 +13,11 @@ COPY app ./app
 
 RUN python -m pip install --no-cache-dir .
 
+ENV FASTEMBED_CACHE_PATH=/opt/fastembed-cache
+RUN mkdir -p "$FASTEMBED_CACHE_PATH" \
+    && python -c "from fastembed import TextEmbedding; TextEmbedding(model_name='BAAI/bge-small-en-v1.5', cache_dir='/opt/fastembed-cache')" \
+    && chown -R appuser:appgroup "$FASTEMBED_CACHE_PATH"
+
 USER appuser
 
 EXPOSE 8000
