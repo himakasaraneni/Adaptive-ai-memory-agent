@@ -337,6 +337,13 @@ PATCH follows this mandatory sequence:
 
 The adapter never blindly upserts a caller-selected `memory_id`. The update write receives a complete `Memory` obtained through the owner-scoped service flow plus the expected path ownership, and the adapter rechecks both immediately before mutation.
 
+The `vector` argument is also an explicit mutation-mode signal:
+
+- `vector=None` means the text is unchanged. After the mandatory owner-scoped recheck, the adapter uses Qdrant's filtered `overwrite_payload` operation with the complete updated payload. This replaces payload fields while preserving the existing vector; it must not use an upsert that requires a replacement vector.
+- a supplied vector means the text changed. After the same immediate owner-scoped recheck, the adapter updates both the vector and the complete updated payload.
+
+The final mutation selector remains constrained by `user_id + memory_id` wherever the Qdrant operation supports filtered selection. Integration tests prove that metadata-only PATCH preserves vector-driven ranking while changing payload fields, text PATCH changes the stored vector and can change ranking, and a cross-user PATCH changes neither payload nor vector.
+
 Integration tests create a memory for one user, attempt every operation on its ID through another user's path, and prove that cross-user PATCH, GET, search, list, and DELETE operations expose or mutate nothing. Qdrant point IDs are collection-wide, so the tests do not attempt to create the same point ID twice.
 
 ## 10. Semantic Search and Scores

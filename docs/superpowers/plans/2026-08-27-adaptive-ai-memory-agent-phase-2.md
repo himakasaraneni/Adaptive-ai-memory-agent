@@ -19,6 +19,7 @@
 - Generate memory IDs server-side with one UUID4 and no pre-write collision lookup.
 - Every Qdrant selection and mutation is scoped by `user_id`; this is storage-level isolation, not HTTP authorization.
 - PATCH performs an owner-scoped lookup and the store rechecks ownership immediately before mutation.
+- `MemoryStore.update(..., vector=None)` is the intentional metadata-only path: after the ownership recheck, use filtered Qdrant `overwrite_payload` so the complete payload changes and the existing vector is preserved. A supplied vector is the text-change path and updates both vector and complete payload.
 - Pass `top_k`, `score_threshold`, and filters into Qdrant; never post-filter semantic results.
 - Preserve Qdrant scores as raw, unrounded `similarity_score` floats.
 - Unit/API tests must not download a model or require Docker; integration tests use the pinned Qdrant service and deterministic vectors.
@@ -607,6 +608,8 @@ async def test_owned_metadata_update_and_delete(qdrant_store) -> None:
     assert await qdrant_store.get("user_A", memory.memory_id) is None
 ```
 
+Also add integration coverage that snapshots the stored vector and semantic ranking before a metadata-only update, proves both are unchanged afterward while requested payload fields change, proves a text update replaces the vector and can change ranking, and proves a cross-user update changes neither payload nor vector.
+
 - [ ] **Step 4: Verify integration tests fail because the Qdrant adapter is absent**
 
 Run: `.\.venv\Scripts\python.exe -m pytest -m integration tests/integration/test_qdrant_lifecycle.py tests/integration/test_qdrant_crud.py -v`
@@ -645,7 +648,7 @@ def _owner_filter(user_id: str, memory_id: UUID | None = None) -> models.Filter:
     return models.Filter(must=must)
 ```
 
-Use filtered scroll for get/list, filtered delete for delete, and an owner-filtered lookup inside update immediately before `upsert`. Convert Qdrant transport and response exceptions to the stable application exceptions.
+Use filtered scroll for get/list and filtered delete for delete. Inside update, repeat the owner-filtered lookup immediately before mutation. For `vector=None`, call filtered `overwrite_payload` with the complete updated payload, preserving the existing vector. For a supplied vector, update both vector and complete payload only after that recheck. Never route metadata-only PATCH through `upsert`. Convert Qdrant transport and response exceptions to the stable application exceptions.
 
 - [ ] **Step 6: Run lifecycle/CRUD integration tests**
 
