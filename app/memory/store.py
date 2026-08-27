@@ -1,5 +1,7 @@
 """Storage interface for memory persistence and retrieval."""
 
+from __future__ import annotations
+
 from collections.abc import Sequence
 from typing import Protocol
 from uuid import UUID
