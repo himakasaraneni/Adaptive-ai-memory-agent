@@ -3,6 +3,7 @@
 .gitignore
 .pytest_cache
 .venv
+.fastembed-cache
 __pycache__
 *.py[cod]
 *.egg-info
