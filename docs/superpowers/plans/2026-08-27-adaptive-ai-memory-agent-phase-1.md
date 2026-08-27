@@ -240,25 +240,31 @@ git commit -m "feat: add FastAPI liveness endpoint"
 - Consumes: ASGI object `app.main:app` and `AAMA_*` settings from Tasks 1–2.
 - Produces: `api` and `qdrant` Compose services; `qdrant_storage` named volume.
 
-- [ ] **Step 1: Add a static Compose contract test and verify it fails before configuration exists**
+- [ ] **Step 1: Add a resolved Compose contract test and verify it fails before configuration exists**
 
 Create `tests/test_container_config.py`:
 
 ```python
-from pathlib import Path
+import json
+import subprocess
 
 
 def test_compose_defines_api_qdrant_and_persistent_storage() -> None:
-    compose = Path("docker-compose.yml").read_text(encoding="utf-8")
-    assert "api:" in compose
-    assert "qdrant:" in compose
-    assert "healthcheck:" in compose
-    assert "qdrant_storage:" in compose
+    result = subprocess.run(
+        ["docker", "compose", "config", "--format", "json"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    compose = json.loads(result.stdout)
+    assert set(compose["services"]) == {"api", "qdrant"}
+    assert compose["services"]["qdrant"]["healthcheck"]["test"]
+    assert "qdrant_storage" in compose["volumes"]
 ```
 
 Run: `python -m pytest tests/test_container_config.py -v`
 
-Expected: FAIL with `FileNotFoundError` for `docker-compose.yml`.
+Expected: FAIL because Compose cannot find a configuration file.
 
 - [ ] **Step 2: Create the non-root application image and Compose configuration**
 
@@ -270,7 +276,7 @@ Compose uses `qdrant/qdrant:v1.19.0`, the current stable image verified during p
 
 Run: `python -m pytest tests/test_container_config.py -v`
 
-Expected: 1 passed.
+Expected: 1 passed after Compose resolves both services and the named volume.
 
 Run: `docker compose config`
 
