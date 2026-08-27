@@ -1,156 +1,139 @@
 # Adaptive AI Memory Agent
 
-A production-oriented foundation for an AI assistant that will adapt through persistent memory: extracting useful facts, storing and retrieving them semantically, resolving conflicts, and measuring retrieval quality across sessions.
+A production-oriented Phase 2 foundation for persistent, semantically searchable user memories. The service embeds memory text with FastEmbed, stores vectors and payloads in Qdrant, and returns Qdrant's raw cosine similarity scores for later retrieval evaluation.
 
-## Current status
+## Current status and data flow
 
-Phase 1 is implemented. The repository currently provides:
+Phase 2 implements typed memory CRUD, semantic search, storage-level tenant partitioning, readiness, containers, and automated tests.
 
-- A typed FastAPI application factory.
-- Environment-backed Pydantic Settings configuration.
-- Structured JSON logging.
-- A lightweight `GET /health` liveness endpoint.
-- Python 3.12 packaging through `pyproject.toml` and `uv.lock`.
-- A non-root application container.
-- A pinned Qdrant container with persistent storage and an independent health check.
-- Automated configuration, API, logging, and Compose contract tests.
-
-It does **not** yet provide chat, Mem0, embeddings, vector search, persistent memory, conflict resolution, or evaluation results.
-
-## Architecture
-
-```mermaid
-flowchart LR
-    Client --> API[FastAPI API layer]
-    API --> Health[Lightweight liveness]
-    API -. Phase 2+ .-> Services[Application services]
-    Services -. Phase 2+ .-> Memory[Memory layer]
-    Memory -. Phase 2+ .-> Embeddings[Embedding provider]
-    Memory -. Phase 2+ .-> Qdrant[(Qdrant)]
-    Services -. Phase 3+ .-> Agent[Agent orchestration]
+```text
+memory text -> FastEmbed passage_embed -> 384-d vector -> Qdrant point + payload
+query -> FastEmbed query_embed -> 384-d vector
+      -> Qdrant cosine search + mandatory user_id filter + server-side threshold
+      -> ranked memories + raw similarity_score
 ```
 
-The package boundaries for future layers exist only as documented namespaces. Phase 1 deliberately avoids speculative interfaces before their concrete Qdrant and Mem0 behavior is designed.
+The application does not hardcode model prefixes. `MemoryService` owns use-case sequencing, UUID4 creation, timestamps, and vector validation. `FastEmbedEmbeddingProvider` owns model-aware query/passage embedding. `QdrantMemoryStore` owns collection schema, payload conversion, tenant filters, pagination, mutations, and scored search.
 
-## Model learning versus memory adaptation
+## Setup
 
-This project does not claim that its underlying language model retrains or "self-learns." Persistent memory-based adaptation changes the information supplied to a model at inference time: the system extracts facts, stores them outside the model, retrieves relevant facts later, and places them in context.
+Requirements: Python 3.12 and Docker Compose v2. With `uv`:
 
-Model learning changes model parameters through a training process. That is a different mechanism and is outside the current project scope.
-
-## Requirements
-
-- Python 3.12
-- Docker Desktop or another Docker Engine with Compose v2
-- Optional: [`uv`](https://docs.astral.sh/uv/) for reproducible local environment management
-
-## Local setup
-
-### With uv
-
-```bash
+```powershell
 uv python install 3.12
 uv sync --python 3.12 --extra dev
-uv run pytest -v
-uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-### With pip
-
-Create and activate a Python 3.12 virtual environment, then run:
-
-```bash
-python -m pip install -e ".[dev]"
-python -m pytest -v
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-Copy `.env.example` to `.env` to override local settings. Never commit `.env` or API keys.
-
-## Docker
-
-Build and start the API and Qdrant:
-
-```bash
+docker compose config --quiet
 docker compose up --build -d
 docker compose ps
 ```
 
-Stop the containers without deleting Qdrant data:
+The application image preloads `BAAI/bge-small-en-v1.5` into `/opt/fastembed-cache` at build time. A successfully built image does not download the model during normal startup. Qdrant data persists in the `qdrant_storage` volume across ordinary `down` and `up` cycles.
 
-```bash
-docker compose down
+## Memory API
+
+```text
+POST   /users/{user_id}/memories
+GET    /users/{user_id}/memories
+POST   /users/{user_id}/memories/search
+GET    /users/{user_id}/memories/{memory_id}
+PATCH  /users/{user_id}/memories/{memory_id}
+DELETE /users/{user_id}/memories/{memory_id}
 ```
 
-The `qdrant_storage` named volume persists data across ordinary `down` and `up` cycles.
+Create a memory; the server generates `memory_id`:
 
-## API
-
-### `GET /health`
-
-`/health` reports only whether the application process can serve requests. It intentionally does not contact Qdrant or any other external dependency.
-
-```bash
-curl http://localhost:8000/health
+```powershell
+curl.exe -X POST http://localhost:8000/users/user_A/memories -H "Content-Type: application/json" -d '{"text":"Prefers Python for backend development.","memory_type":"preference","source":"manual","metadata":{"topic":"programming"}}'
 ```
+
+Search with server-side thresholding:
+
+```powershell
+curl.exe -X POST http://localhost:8000/users/user_A/memories/search -H "Content-Type: application/json" -d '{"query":"Which language does the user prefer?","top_k":5,"score_threshold":0.75,"filters":{"memory_type":"preference","metadata":{"topic":"programming"}}}'
+```
+
+Search responses flatten each memory and retain Qdrant's unrounded score:
 
 ```json
 {
-  "status": "ok",
-  "service": "adaptive-ai-memory-agent",
-  "environment": "development"
+  "items": [{
+    "memory_id": "b768c631-e060-4ec1-a160-2cbb4be502d7",
+    "user_id": "user_A",
+    "text": "Prefers Python for backend development.",
+    "memory_type": "preference",
+    "source": "manual",
+    "metadata": {"topic": "programming"},
+    "created_at": "2026-08-27T00:00:00Z",
+    "updated_at": "2026-08-27T00:00:00Z",
+    "similarity_score": 0.823716402053833
+  }]
 }
 ```
 
-A separate `/ready` endpoint will be considered when external integrations exist. Qdrant uses its own Docker health check in Phase 1.
+`similarity_score` is copied as a raw Python float. The service does not clamp, normalize, recompute, round, percentage-format, or post-filter it. Useful thresholds depend on the model, query distribution, and dataset; the evaluation phase can sweep values such as 0.60, 0.75, and 0.85 to measure precision/recall trade-offs.
 
-Interactive OpenAPI documentation is available at `http://localhost:8000/docs` while the API runs.
+Metadata is flat JSON with at most 20 entries. Stored values may be strings, integers, finite floats, booleans, or null. Search metadata filters support exact string, integer, and boolean values only.
+
+PATCH accepts `text`, `memory_type`, `source`, and `metadata`. Metadata-only PATCH preserves the vector and replaces the complete payload after an owner-scoped recheck. Text PATCH generates a new passage embedding and updates vector plus payload.
+
+## Tenant partitioning and authentication limitation
+
+Every Qdrant get, list, search, update, and delete selection includes `user_id`; the shared collection has a tenant keyword index with `is_tenant=true`. Missing and other-user IDs have the same 404 behavior.
+
+This is user-scoped retrieval, tenant-scoped data partitioning, and storage-level tenant isolation—not complete authorization or secure multitenancy. Phase 2 has no authentication binding the caller to `{user_id}`. A trusted identity layer is required before exposing the API as a production multi-user service.
+
+## Liveness and readiness
+
+```powershell
+curl.exe http://localhost:8000/health
+curl.exe http://localhost:8000/ready
+```
+
+`GET /health` is lightweight application liveness and does not contact Qdrant. `GET /ready` checks Qdrant collection availability and schema. If Qdrant is unavailable or misconfigured, `/ready` returns 503 while `/health` remains 200. Qdrant also has an independent Docker health check.
 
 ## Configuration
 
-All application variables use the `AAMA_` prefix.
+| Variable | Default |
+| --- | --- |
+| `AAMA_QDRANT_URL` | `http://localhost:6333` |
+| `AAMA_QDRANT_COLLECTION` | `adaptive_memories_v1` |
+| `AAMA_QDRANT_TIMEOUT_SECONDS` | `5.0` |
+| `AAMA_EMBEDDING_PROVIDER` | `fastembed` |
+| `AAMA_EMBEDDING_MODEL` | `BAAI/bge-small-en-v1.5` |
+| `AAMA_EMBEDDING_DIMENSIONS` | `384` |
+| `AAMA_EMBEDDING_CACHE_PATH` | `/opt/fastembed-cache` |
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `AAMA_APP_NAME` | `adaptive-ai-memory-agent` | Service name |
-| `AAMA_ENVIRONMENT` | `development` | Runtime environment label |
-| `AAMA_LOG_LEVEL` | `INFO` | Structured logging threshold |
-| `AAMA_HOST` | `0.0.0.0` | Documented bind host |
-| `AAMA_PORT` | `8000` | Documented application port |
-| `AAMA_QDRANT_URL` | `http://localhost:6333` | Future Qdrant integration URL |
+## Verification commands
 
-`AAMA_QDRANT_URL` is wired into the API container for future use, but Phase 1 application code does not contact Qdrant.
-
-## Tests and configuration validation
-
-```bash
+```powershell
+# Default unit, API, configuration, and container-contract suite
 uv run pytest -v
-docker compose config
+
+# Real Qdrant and running-API integration suite
+$env:AAMA_REQUIRE_QDRANT_TESTS='1'
+uv run pytest -m integration tests/integration -v
+
+# Real FastEmbed model smoke test
+uv run pytest -m model tests/model/test_fastembed_smoke.py -v
+
+docker compose config --quiet
+docker compose ps
+curl.exe http://localhost:8000/health
+curl.exe http://localhost:8000/ready
+docker inspect --format '{{.State.Health.Status}}' (docker compose ps -q qdrant)
 ```
 
-Tests use HTTPX's real ASGI transport rather than making network calls or mocking the application.
+The default suite excludes `integration` and `model`, so it needs neither Docker nor a model download.
 
-## Repository layout
+## Phase 2 limits
 
-```text
-app/          FastAPI code and future domain boundaries
-tests/        Automated tests
-docker/       Container-specific documentation
-evaluation/   Reserved benchmark area
-scripts/      Reserved repeatable developer workflows
-docs/         Design specifications and implementation plans
-```
+There is no LLM, agent orchestration, authenticated identity binding, access-control policy, semantic duplicate detection, conflict resolution, supersession, memory history, or evaluated threshold recommendation. Mem0 remains deferred to the memory-intelligence phase. This project does not claim model retraining or self-learning.
 
-## Roadmap
-
-1. **Phase 1 — Foundation:** configuration, FastAPI, liveness, Docker, Qdrant container, and tests.
-2. **Phase 2 — Basic persistent memory:** embedding and memory-store interfaces, Qdrant integration, user isolation, memory APIs, and Mem0 integration.
-3. **Phase 3 — Agent integration:** memory-aware prompt construction, LLM generation, memory provenance, and latency reporting.
-4. **Phase 4 — Memory intelligence:** deduplication, conflict resolution, supersession, lifecycle rules, and history retention.
-5. **Phase 5 — Evaluation:** multi-session synthetic scenarios and automated retrieval, staleness, conflict, and latency metrics.
-6. **Phase 6 — Production polish:** operational hardening, benchmark reporting, diagrams, and demo material.
+Recommended Phase 3 order: authenticated-principal design, LLM/agent interfaces, memory-aware context assembly, explicit provenance, then end-to-end agent tests. Mem0 and memory-intelligence policies should remain a later, separately reviewed phase.
 
 ## Design records
 
 - [Phase 1 design](docs/superpowers/specs/2026-08-27-adaptive-ai-memory-agent-phase-1-design.md)
 - [Phase 1 implementation plan](docs/superpowers/plans/2026-08-27-adaptive-ai-memory-agent-phase-1.md)
+- [Phase 2 design](docs/superpowers/specs/2026-08-27-adaptive-ai-memory-agent-phase-2-design.md)
+- [Phase 2 implementation plan](docs/superpowers/plans/2026-08-27-adaptive-ai-memory-agent-phase-2.md)

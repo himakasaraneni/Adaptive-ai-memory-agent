@@ -1,6 +1,6 @@
 # Adaptive AI Memory Agent Phase 2 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Implement explicit local document/query embedding, persistent Qdrant memory CRUD, tenant-scoped semantic retrieval with raw similarity scores, typed HTTP APIs, and dependency readiness.
 
@@ -47,7 +47,7 @@
 - Produces: `EmbeddingProvider`, `Memory`, `ScoredMemory`, `MemoryFilters`, `MemoryPage`, `DependencyReadiness`, `MemoryStore`, application exception types, and Phase 2 settings.
 - Consumes: Phase 1 `Settings` and Pydantic conventions.
 
-- [ ] **Step 1: Add Phase 2 dependency ranges and write failing configuration/domain tests**
+- [x] **Step 1: Add Phase 2 dependency ranges and write failing configuration/domain tests**
 
 Add runtime dependencies:
 
@@ -101,7 +101,7 @@ def test_scored_memory_preserves_score() -> None:
     assert result.similarity_score == score
 ```
 
-- [ ] **Step 2: Sync dependencies and verify the new tests fail for missing Phase 2 models**
+- [x] **Step 2: Sync dependencies and verify the new tests fail for missing Phase 2 models**
 
 Run: `uv sync --python 3.12 --extra dev`
 
@@ -109,7 +109,7 @@ Run: `.\.venv\Scripts\python.exe -m pytest tests/unit/test_memory_models.py test
 
 Expected: collection fails because the new modules and settings do not exist.
 
-- [ ] **Step 3: Implement settings and focused domain contracts**
+- [x] **Step 3: Implement settings and focused domain contracts**
 
 Add settings:
 
@@ -191,7 +191,7 @@ class MemoryStoreMisconfigured(Exception):
     message = "Memory storage is misconfigured."
 ```
 
-- [ ] **Step 4: Add deterministic fakes used by later tasks**
+- [x] **Step 4: Add deterministic fakes used by later tasks**
 
 ```python
 class DeterministicEmbeddingProvider:
@@ -215,7 +215,7 @@ class DeterministicEmbeddingProvider:
 
 `FakeMemoryStore` stores call arguments and returns explicitly configured domain values. It does not duplicate Qdrant behavior or calculate similarity.
 
-- [ ] **Step 5: Run the focused tests and complete suite**
+- [x] **Step 5: Run the focused tests and complete suite**
 
 Run: `.\.venv\Scripts\python.exe -m pytest tests/unit/test_memory_models.py tests/unit/test_memory_filters.py tests/unit/test_phase2_config.py -v`
 
@@ -225,7 +225,7 @@ Run: `.\.venv\Scripts\python.exe -m pytest -v`
 
 Expected: all Phase 1 and new tests pass.
 
-- [ ] **Step 6: Commit the contracts**
+- [x] **Step 6: Commit the contracts**
 
 ```bash
 git add pyproject.toml uv.lock .env.example app/core app/embeddings app/memory tests/unit tests/fakes
@@ -244,7 +244,7 @@ git commit -m "feat: define phase 2 memory contracts"
 - Consumes: `EmbeddingProvider`, model name, cache path, and configured dimensions.
 - Produces: `FastEmbedEmbeddingProvider` implementing the public provider protocol.
 
-- [ ] **Step 1: Write failing adapter tests against a model double**
+- [x] **Step 1: Write failing adapter tests against a model double**
 
 ```python
 class ModelDouble:
@@ -283,13 +283,13 @@ async def test_documents_use_model_aware_passage_api_without_prefixes() -> None:
     assert vectors == [[0.0, 1.0]]
 ```
 
-- [ ] **Step 2: Verify the adapter tests fail because the implementation is absent**
+- [x] **Step 2: Verify the adapter tests fail because the implementation is absent**
 
 Run: `.\.venv\Scripts\python.exe -m pytest tests/unit/embeddings/test_fastembed.py -v`
 
 Expected: collection fails with `ModuleNotFoundError` for `app.embeddings.fastembed`.
 
-- [ ] **Step 3: Implement the adapter with worker-thread execution**
+- [x] **Step 3: Implement the adapter with worker-thread execution**
 
 ```python
 class FastEmbedEmbeddingProvider:
@@ -319,7 +319,7 @@ class FastEmbedEmbeddingProvider:
 
 Catch FastEmbed/model exceptions and raise `EmbeddingUnavailable` with the original cause chained for logs.
 
-- [ ] **Step 4: Add an opt-in real-model smoke marker**
+- [x] **Step 4: Add an opt-in real-model smoke marker**
 
 ```python
 @pytest.mark.model
@@ -347,13 +347,13 @@ markers = [
 ]
 ```
 
-- [ ] **Step 5: Run adapter tests**
+- [x] **Step 5: Run adapter tests**
 
 Run: `.\.venv\Scripts\python.exe -m pytest tests/unit/embeddings/test_fastembed.py -v`
 
 Expected: adapter tests pass with no download.
 
-- [ ] **Step 6: Commit the embedding adapter**
+- [x] **Step 6: Commit the embedding adapter**
 
 ```bash
 git add app/embeddings tests/unit/embeddings tests/model pyproject.toml
@@ -370,7 +370,7 @@ git commit -m "feat: add model-aware FastEmbed adapter"
 - Consumes: `EmbeddingProvider`, `MemoryStore`, domain types, and application exceptions.
 - Produces: `MemoryService.create/get/list/search/patch/delete`.
 
-- [ ] **Step 1: Write failing create and vector-validation tests**
+- [x] **Step 1: Write failing create and vector-validation tests**
 
 ```python
 @pytest.mark.anyio
@@ -394,7 +394,7 @@ async def test_create_rejects_invalid_provider_vector(vector) -> None:
         await service.create("user_A", CreateMemory(text="Uses Python"))
 ```
 
-- [ ] **Step 2: Write failing search and raw-score tests**
+- [x] **Step 2: Write failing search and raw-score tests**
 
 ```python
 @pytest.mark.anyio
@@ -414,7 +414,7 @@ async def test_search_uses_query_embedding_and_preserves_store_scores() -> None:
     assert results[0].similarity_score == raw_score
 ```
 
-- [ ] **Step 3: Write failing PATCH ownership and embedding tests**
+- [x] **Step 3: Write failing PATCH ownership and embedding tests**
 
 ```python
 @pytest.mark.anyio
@@ -450,13 +450,13 @@ async def test_metadata_patch_does_not_reembed() -> None:
     assert store.update_call.vector is None
 ```
 
-- [ ] **Step 4: Verify all service tests fail because `MemoryService` is absent**
+- [x] **Step 4: Verify all service tests fail because `MemoryService` is absent**
 
 Run: `.\.venv\Scripts\python.exe -m pytest tests/unit/services/test_memory_service.py -v`
 
 Expected: collection fails for the missing service.
 
-- [ ] **Step 5: Implement minimal service behavior**
+- [x] **Step 5: Implement minimal service behavior**
 
 Implement create/get/list/search/patch/delete exactly as specified. Use injected `clock: Callable[[], datetime]` for deterministic timestamps and a private vector validator:
 
@@ -473,7 +473,7 @@ def _validate_vector(vector: Sequence[float], dimensions: int) -> list[float]:
 
 For PATCH, call `store.get(user_id, memory_id)` first, merge mutable fields, embed only changed text, then call `store.update(user_id, memory_id, memory, vector)` and map a `None` result to `MemoryNotFound`.
 
-- [ ] **Step 6: Run service tests and complete suite**
+- [x] **Step 6: Run service tests and complete suite**
 
 Run: `.\.venv\Scripts\python.exe -m pytest tests/unit/services/test_memory_service.py -v`
 
@@ -483,7 +483,7 @@ Run: `.\.venv\Scripts\python.exe -m pytest -v`
 
 Expected: complete default suite passes.
 
-- [ ] **Step 7: Commit the service layer**
+- [x] **Step 7: Commit the service layer**
 
 ```bash
 git add app/services tests/unit/services tests/fakes
@@ -503,7 +503,7 @@ git commit -m "feat: add memory service use cases"
 - Consumes: `AsyncQdrantClient`, `MemoryStore`, approved collection schema, domain types.
 - Produces: `QdrantMemoryStore.initialize/readiness/create/get/list/update/delete`.
 
-- [ ] **Step 1: Add integration marker and real-Qdrant fixtures**
+- [x] **Step 1: Add integration marker and real-Qdrant fixtures**
 
 ```python
 @pytest.fixture
@@ -530,7 +530,7 @@ async def qdrant_store(qdrant_client) -> AsyncIterator[QdrantMemoryStore]:
 
 Default tests exclude `integration`; the required integration command selects it explicitly.
 
-- [ ] **Step 2: Write failing lifecycle tests**
+- [x] **Step 2: Write failing lifecycle tests**
 
 ```python
 @pytest.mark.integration
@@ -552,7 +552,7 @@ async def test_initialize_rejects_dimension_mismatch(qdrant_client) -> None:
         await store.initialize()
 ```
 
-- [ ] **Step 3: Write failing owner-scoped CRUD tests**
+- [x] **Step 3: Write failing owner-scoped CRUD tests**
 
 ```python
 @pytest.mark.integration
@@ -610,13 +610,13 @@ async def test_owned_metadata_update_and_delete(qdrant_store) -> None:
 
 Also add integration coverage that snapshots the stored vector and semantic ranking before a metadata-only update, proves both are unchanged afterward while requested payload fields change, proves a text update replaces the vector and can change ranking, and proves a cross-user update changes neither payload nor vector.
 
-- [ ] **Step 4: Verify integration tests fail because the Qdrant adapter is absent**
+- [x] **Step 4: Verify integration tests fail because the Qdrant adapter is absent**
 
 Run: `.\.venv\Scripts\python.exe -m pytest -m integration tests/integration/test_qdrant_lifecycle.py tests/integration/test_qdrant_crud.py -v`
 
 Expected: collection fails for missing `QdrantMemoryStore`.
 
-- [ ] **Step 5: Implement collection lifecycle and CRUD**
+- [x] **Step 5: Implement collection lifecycle and CRUD**
 
 Use current Qdrant types:
 
@@ -650,13 +650,13 @@ def _owner_filter(user_id: str, memory_id: UUID | None = None) -> models.Filter:
 
 Use filtered scroll for get/list and filtered delete for delete. Inside update, repeat the owner-filtered lookup immediately before mutation. For `vector=None`, call filtered `overwrite_payload` with the complete updated payload, preserving the existing vector. For a supplied vector, update both vector and complete payload only after that recheck. Never route metadata-only PATCH through `upsert`. Convert Qdrant transport and response exceptions to the stable application exceptions.
 
-- [ ] **Step 6: Run lifecycle/CRUD integration tests**
+- [x] **Step 6: Run lifecycle/CRUD integration tests**
 
 Run: `.\.venv\Scripts\python.exe -m pytest -m integration tests/integration/test_qdrant_lifecycle.py tests/integration/test_qdrant_crud.py -v`
 
 Expected: all lifecycle and CRUD integration tests pass against Compose Qdrant.
 
-- [ ] **Step 7: Commit lifecycle and CRUD**
+- [x] **Step 7: Commit lifecycle and CRUD**
 
 ```bash
 git add app/memory/qdrant.py tests/integration pyproject.toml
@@ -673,7 +673,7 @@ git commit -m "feat: add user-scoped Qdrant memory CRUD"
 - Consumes: query vectors, `MemoryFilters`, top-k, threshold, and required user ID.
 - Produces: ranked `list[ScoredMemory]` with raw Qdrant scores.
 
-- [ ] **Step 1: Write known-vector ranking and score-preservation tests**
+- [x] **Step 1: Write known-vector ranking and score-preservation tests**
 
 ```python
 @pytest.mark.integration
@@ -698,7 +698,7 @@ async def test_search_ranks_known_vectors_and_preserves_qdrant_scores(qdrant_sto
     assert [item.similarity_score for item in results] == [point.score for point in raw]
 ```
 
-- [ ] **Step 2: Write server-side threshold/top-k/filter/tenant tests**
+- [x] **Step 2: Write server-side threshold/top-k/filter/tenant tests**
 
 ```python
 @pytest.mark.integration
@@ -717,13 +717,13 @@ async def test_search_applies_threshold_top_k_and_tenant_filter_in_qdrant(qdrant
 
 Add separate exact-filter tests for `memory_type`, `source`, and string/integer/boolean metadata values.
 
-- [ ] **Step 3: Verify search tests fail for unimplemented search**
+- [x] **Step 3: Verify search tests fail for unimplemented search**
 
 Run: `.\.venv\Scripts\python.exe -m pytest -m integration tests/integration/test_qdrant_search.py -v`
 
 Expected: failures indicate search is absent or incomplete.
 
-- [ ] **Step 4: Implement one current `query_points` call**
+- [x] **Step 4: Implement one current `query_points` call**
 
 ```python
 response = await self._client.query_points(
@@ -746,13 +746,13 @@ return [
 
 Do not sort, round, recompute, clamp, or post-filter the returned score/result sequence.
 
-- [ ] **Step 5: Run search integration tests and full integration suite**
+- [x] **Step 5: Run search integration tests and full integration suite**
 
 Run: `.\.venv\Scripts\python.exe -m pytest -m integration tests/integration -v`
 
 Expected: all Qdrant integration tests pass.
 
-- [ ] **Step 6: Commit semantic retrieval**
+- [x] **Step 6: Commit semantic retrieval**
 
 ```bash
 git add app/memory/qdrant.py tests/integration/test_qdrant_search.py
@@ -777,7 +777,7 @@ git commit -m "feat: add scored tenant-filtered memory search"
 - Consumes: `MemoryService`, `MemoryStore.readiness`, application exceptions, and Phase 1 factory.
 - Produces: nested user memory routes, typed error responses, and `GET /ready`.
 
-- [ ] **Step 1: Write failing create/search API tests**
+- [x] **Step 1: Write failing create/search API tests**
 
 ```python
 @pytest.mark.anyio
@@ -803,7 +803,7 @@ async def test_search_returns_raw_similarity_score(api_client, fake_service) -> 
     assert fake_service.search_request.score_threshold == 0.75
 ```
 
-- [ ] **Step 2: Write failing CRUD validation and cross-user semantics tests**
+- [x] **Step 2: Write failing CRUD validation and cross-user semantics tests**
 
 Add table-driven validation tests and one successful lifecycle test:
 
@@ -849,7 +849,7 @@ async def test_missing_and_other_user_patch_have_same_public_response(api_client
     }
 ```
 
-- [ ] **Step 3: Write failing readiness/liveness separation tests**
+- [x] **Step 3: Write failing readiness/liveness separation tests**
 
 ```python
 @pytest.mark.anyio
@@ -862,13 +862,13 @@ async def test_ready_reports_qdrant_unavailable_without_breaking_health(api_clie
     assert health.status_code == 200
 ```
 
-- [ ] **Step 4: Verify API tests fail because routes and contracts are absent**
+- [x] **Step 4: Verify API tests fail because routes and contracts are absent**
 
 Run: `.\.venv\Scripts\python.exe -m pytest tests/api -v`
 
 Expected: failures show missing routes/contracts.
 
-- [ ] **Step 5: Implement Pydantic HTTP models and route factories**
+- [x] **Step 5: Implement Pydantic HTTP models and route factories**
 
 Define `CreateMemoryRequest`, `PatchMemoryRequest`, `SearchMemoryRequest`, `MemoryResponse`, `ScoredMemoryResponse`, `MemoryListResponse`, `MemorySearchResponse`, readiness responses, and stable error models. Configure request models with `extra="forbid"` so client IDs and path-owned user IDs are rejected. Use this exact search shape:
 
@@ -914,11 +914,11 @@ Declare `/search` before `/{memory_id}` routes so the literal path is never cons
 
 Map known exceptions to stable errors in one FastAPI exception-handler module. Log chained infrastructure causes but never serialize them.
 
-- [ ] **Step 6: Add explicit dependency composition and lifespan**
+- [x] **Step 6: Add explicit dependency composition and lifespan**
 
 Create one shared FastEmbed model, async Qdrant client, store, and service per application. Allow `create_app(settings, memory_service=None, memory_store=None)` overrides for deterministic API tests. Lifespan attempts `store.initialize`, records readiness failure without terminating liveness, and closes the async Qdrant client on shutdown.
 
-- [ ] **Step 7: Run API and complete default tests**
+- [x] **Step 7: Run API and complete default tests**
 
 Run: `.\.venv\Scripts\python.exe -m pytest tests/api -v`
 
@@ -928,7 +928,7 @@ Run: `.\.venv\Scripts\python.exe -m pytest -v`
 
 Expected: all non-model, non-integration tests and Phase 1 tests pass.
 
-- [ ] **Step 8: Commit API and readiness behavior**
+- [x] **Step 8: Commit API and readiness behavior**
 
 ```bash
 git add app/api app/core app/models app/main.py tests/api tests/test_health.py
@@ -948,7 +948,7 @@ git commit -m "feat: expose memory and readiness APIs"
 - Consumes: configured model/cache, API routes, Qdrant health, and collection lifecycle.
 - Produces: predictable model-ready image and verified Compose stack.
 
-- [ ] **Step 1: Extend the failing resolved-Compose contract test**
+- [x] **Step 1: Extend the failing resolved-Compose contract test**
 
 ```python
 def test_compose_wires_phase2_runtime_and_preserves_liveness_healthcheck() -> None:
@@ -961,13 +961,13 @@ def test_compose_wires_phase2_runtime_and_preserves_liveness_healthcheck() -> No
     assert "/ready" not in " ".join(api["healthcheck"]["test"])
 ```
 
-- [ ] **Step 2: Verify the Compose contract fails for missing Phase 2 wiring**
+- [x] **Step 2: Verify the Compose contract fails for missing Phase 2 wiring**
 
 Run: `.\.venv\Scripts\python.exe -m pytest tests/test_container_config.py -v`
 
 Expected: failure identifies missing Phase 2 environment values.
 
-- [ ] **Step 3: Preload the model in the image and wire Compose**
+- [x] **Step 3: Preload the model in the image and wire Compose**
 
 Add before `USER appuser`:
 
@@ -993,7 +993,7 @@ environment:
   AAMA_EMBEDDING_CACHE_PATH: /opt/fastembed-cache
 ```
 
-- [ ] **Step 4: Add an end-to-end scored-search test**
+- [x] **Step 4: Add an end-to-end scored-search test**
 
 The test calls the running API, creates an owned memory and another user's memory, searches through `user_A`, verifies scored storage-level partitioning, then exercises owned PATCH, DELETE, and readiness:
 
@@ -1024,7 +1024,7 @@ async def test_running_api_persists_and_returns_scored_user_scoped_memories() ->
         assert ready.status_code == 200
 ```
 
-- [ ] **Step 5: Validate, rebuild, and condition-wait for health**
+- [x] **Step 5: Validate, rebuild, and condition-wait for health**
 
 Run: `docker compose config --quiet`
 
@@ -1032,7 +1032,7 @@ Run: `docker compose up --build -d`
 
 Condition-wait until `docker compose ps --format json` reports both `api` and `qdrant` healthy. Do not use a fixed sleep.
 
-- [ ] **Step 6: Run all verification layers**
+- [x] **Step 6: Run all verification layers**
 
 Run: `.\.venv\Scripts\python.exe -m pytest -v`
 
@@ -1054,7 +1054,7 @@ Run: `docker inspect --format '{{.State.Health.Status}}' $(docker compose ps -q 
 
 Expected: `healthy`.
 
-- [ ] **Step 7: Commit container behavior**
+- [x] **Step 7: Commit container behavior**
 
 ```bash
 git add Dockerfile docker-compose.yml .dockerignore tests/test_container_config.py tests/integration/test_memory_api_e2e.py
@@ -1072,7 +1072,7 @@ git commit -m "build: preload embeddings and verify phase 2 stack"
 - Consumes: verified commands and implemented HTTP contracts.
 - Produces: truthful Phase 2 setup, API, architecture, score, and limitation documentation.
 
-- [ ] **Step 1: Document only verified Phase 2 behavior**
+- [x] **Step 1: Document only verified Phase 2 behavior**
 
 Update the README with:
 
@@ -1086,7 +1086,7 @@ Update the README with:
 - unit, integration, model-smoke, and Docker commands;
 - Mem0 deferral and Phase 2 limitations.
 
-- [ ] **Step 2: Run a requirements audit against the specification**
+- [x] **Step 2: Run a requirements audit against the specification**
 
 For each Phase 2 completion criterion, record the exact test or command that proves it. Search the repository for prohibited claims:
 
@@ -1094,7 +1094,7 @@ Run: `rg -n "self-learning|retraining|secure multitenancy|authorization complete
 
 Expected: no inaccurate learning, authorization, or implemented-Mem0 claims.
 
-- [ ] **Step 3: Run fresh final verification**
+- [x] **Step 3: Run fresh final verification**
 
 Run: `.\.venv\Scripts\python.exe -m pytest -v`
 
@@ -1110,7 +1110,7 @@ Run: `curl http://localhost:8000/ready`
 
 Expected: both suites pass, Compose validates, both containers are healthy, and both endpoints return HTTP 200 in the healthy stack.
 
-- [ ] **Step 4: Inspect repository state and commit documentation**
+- [x] **Step 4: Inspect repository state and commit documentation**
 
 Run: `git diff --check`
 
@@ -1122,3 +1122,15 @@ Mark completed plan checkboxes only after their commands have passed.
 git add README.md docker/qdrant/README.md docs/superpowers/plans/2026-08-27-adaptive-ai-memory-agent-phase-2.md
 git commit -m "docs: complete phase 2 persistent memory"
 ```
+
+## Completion Evidence
+
+- Domain/configuration contracts: `tests/unit/test_memory_models.py`, `tests/unit/test_memory_filters.py`, and `tests/unit/test_phase2_config.py`.
+- Model-aware query/passage behavior: `tests/unit/embeddings/test_fastembed.py`; real 384-dimensional finite-vector smoke test: `tests/model/test_fastembed_smoke.py`.
+- Service sequencing, server UUID4 creation, vector validation, raw-score preservation, and PATCH embedding decisions: `tests/unit/services/test_memory_service.py`.
+- Collection schema, tenant index, owner-scoped CRUD, metadata-only vector preservation, text-vector replacement, ranking effects, and cross-user mutation denial: `tests/integration/test_qdrant_lifecycle.py` and `tests/integration/test_qdrant_crud.py`.
+- Server-side tenant/filter/threshold/top-k search and raw Qdrant scores: `tests/integration/test_qdrant_search.py`.
+- Typed HTTP contracts, stable 404 behavior, liveness/readiness separation, and validation: `tests/api/` and `tests/test_health.py`.
+- Resolved Compose wiring and liveness health-check contract: `tests/test_container_config.py` plus `docker compose config --quiet`.
+- Running API create/search/PATCH/delete and scored storage isolation: `tests/integration/test_memory_api_e2e.py`.
+- Final verified counts on 2026-08-27: 49 default tests passed (20 deselected), 19 integration tests passed, and 1 model smoke test passed.
