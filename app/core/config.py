@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 8000
     qdrant_url: AnyHttpUrl = "http://localhost:6333"
+    qdrant_collection: str = "adaptive_memories_v1"
+    qdrant_timeout_seconds: float = 5.0
+    embedding_provider: Literal["fastembed"] = "fastembed"
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
+    embedding_dimensions: int = 384
+    embedding_cache_path: str = "/opt/fastembed-cache"
 
 
 @lru_cache
