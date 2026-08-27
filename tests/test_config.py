@@ -1,3 +1,6 @@
+import pytest
+from pydantic import ValidationError
+
 from app.core.config import Settings
 
 
@@ -10,6 +13,14 @@ def test_settings_have_safe_development_defaults() -> None:
     assert settings.host == "0.0.0.0"
     assert settings.port == 8000
     assert str(settings.qdrant_url) == "http://localhost:6333/"
+    assert settings.llm_model == "gpt-5-mini"
+    assert settings.llm_timeout_seconds == 30.0
+    assert settings.llm_max_output_tokens == 512
+    assert settings.chat_default_top_k == 5
+    assert settings.chat_default_score_threshold == 0.65
+    assert settings.chat_context_max_chars == 8000
+    assert settings.chat_message_max_chars == 4000
+    assert settings.llm_api_key is None
 
 
 def test_settings_accept_prefixed_environment_variables(monkeypatch) -> None:
@@ -21,3 +32,31 @@ def test_settings_accept_prefixed_environment_variables(monkeypatch) -> None:
 
     assert settings.environment == "test"
     assert settings.port == 9000
+
+
+def test_llm_api_key_is_stored_as_a_secret(monkeypatch) -> None:
+    monkeypatch.setenv("AAMA_LLM_API_KEY", "not-a-real-key")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.llm_api_key is not None
+    assert settings.llm_api_key.get_secret_value() == "not-a-real-key"
+    assert "not-a-real-key" not in repr(settings)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("llm_timeout_seconds", 0),
+        ("llm_max_output_tokens", 0),
+        ("chat_default_top_k", 0),
+        ("chat_default_top_k", 21),
+        ("chat_default_score_threshold", -1.01),
+        ("chat_default_score_threshold", 1.01),
+        ("chat_context_max_chars", 255),
+        ("chat_message_max_chars", 0),
+    ],
+)
+def test_phase3_settings_reject_invalid_bounds(field: str, value: object) -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, **{field: value})

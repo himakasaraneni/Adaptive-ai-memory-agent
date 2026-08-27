@@ -33,3 +33,18 @@ class MemoryStoreUnavailable(ApplicationError):
 class MemoryStoreMisconfigured(ApplicationError):
     code = "memory_store_misconfigured"
     message = "Memory storage is misconfigured."
+
+
+class LLMConfigurationError(ApplicationError):
+    code = "llm_misconfigured"
+    message = "Language model service is misconfigured."
+
+
+class LLMProviderUnavailable(ApplicationError):
+    code = "llm_unavailable"
+    message = "Language model service is unavailable."
+
+
+class LLMResponseInvalid(ApplicationError):
+    code = "llm_response_invalid"
+    message = "Language model returned an invalid response."

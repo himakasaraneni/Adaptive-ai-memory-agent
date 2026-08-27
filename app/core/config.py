@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import AnyHttpUrl
+from pydantic import AnyHttpUrl, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,6 +29,14 @@ class Settings(BaseSettings):
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     embedding_dimensions: int = 384
     embedding_cache_path: str = "/opt/fastembed-cache"
+    llm_api_key: SecretStr | None = None
+    llm_model: str = "gpt-5-mini"
+    llm_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
+    llm_max_output_tokens: int = Field(default=512, ge=1, le=16_384)
+    chat_default_top_k: int = Field(default=5, ge=1, le=20)
+    chat_default_score_threshold: float = Field(default=0.65, ge=-1.0, le=1.0)
+    chat_context_max_chars: int = Field(default=8000, ge=256, le=100_000)
+    chat_message_max_chars: int = Field(default=4000, ge=1, le=100_000)
 
 
 @lru_cache
