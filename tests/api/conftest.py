@@ -59,6 +59,19 @@ class FakeReadyStore:
         return self.readiness_result
 
 
+class FakeChatAgent:
+    def __init__(self) -> None:
+        self.result = None
+        self.error = None
+        self.calls = []
+
+    async def respond(self, **kwargs):
+        self.calls.append(kwargs)
+        if self.error:
+            raise self.error
+        return self.result
+
+
 @pytest.fixture
 def fake_service() -> FakeApiService:
     return FakeApiService()
@@ -70,11 +83,17 @@ def fake_store() -> FakeReadyStore:
 
 
 @pytest.fixture
-async def api_client(fake_service, fake_store):
+def fake_chat_agent() -> FakeChatAgent:
+    return FakeChatAgent()
+
+
+@pytest.fixture
+async def api_client(fake_service, fake_store, fake_chat_agent):
     application = create_app(
-        Settings(environment="test", _env_file=None),
+        Settings(environment="test", chat_message_max_chars=40, _env_file=None),
         memory_service=fake_service,
         memory_store=fake_store,
+        chat_agent=fake_chat_agent,
     )
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=application), base_url="http://test"

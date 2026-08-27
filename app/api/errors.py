@@ -12,6 +12,9 @@ from app.core.errors import (
     MemoryNotFound,
     MemoryStoreMisconfigured,
     MemoryStoreUnavailable,
+    LLMConfigurationError,
+    LLMProviderUnavailable,
+    LLMResponseInvalid,
 )
 
 logger = logging.getLogger(__name__)
@@ -23,7 +26,15 @@ def install_exception_handlers(application: FastAPI) -> None:
         status_code = 404 if isinstance(exc, MemoryNotFound) else 503
         if isinstance(
             exc,
-            (EmbeddingUnavailable, EmbeddingResultInvalid, MemoryStoreUnavailable, MemoryStoreMisconfigured),
+            (
+                EmbeddingUnavailable,
+                EmbeddingResultInvalid,
+                MemoryStoreUnavailable,
+                MemoryStoreMisconfigured,
+                LLMConfigurationError,
+                LLMProviderUnavailable,
+                LLMResponseInvalid,
+            ),
         ):
             logger.error(
                 "dependency_operation_failed",
