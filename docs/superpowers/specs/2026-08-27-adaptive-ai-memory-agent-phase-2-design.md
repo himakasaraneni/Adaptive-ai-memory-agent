@@ -90,7 +90,7 @@ The document/query distinction is mandatory. Retrieval models may use different 
 - Distance compatibility: cosine
 - Runtime: FastEmbed ONNX CPU inference
 
-Document inputs are prefixed with `passage: ` and query inputs with `query: `, following the model's documented retrieval convention. The adapter returns ordinary `list[float]` values and does not expose NumPy or FastEmbed types outside the adapter.
+`embed_documents` delegates to FastEmbed's model-aware `TextEmbedding.passage_embed(...)`. `embed_query` delegates to `TextEmbedding.query_embed(...)`. Application code does not hardcode `query:` or `passage:` prefixes; model-specific retrieval formatting remains inside FastEmbed. The adapter returns ordinary `list[float]` values and does not expose NumPy or FastEmbed types outside the adapter.
 
 FastEmbed inference is CPU-bound and synchronous. Its calls execute through a worker thread so FastAPI's event loop is not blocked. The application constructs one model instance and reuses it rather than loading model weights per request.
 
@@ -155,11 +155,11 @@ class ScoredMemory(BaseModel):
 
 The HTTP response flattens this shape for client convenience, but the domain distinction remains explicit.
 
-### 5.3 Identifier creation and collisions
+### 5.3 Identifier creation
 
-Normal create requests do not accept `memory_id`. `MemoryService` generates a UUID version 4 server-side.
+Normal create requests do not accept `memory_id`. `MemoryService` generates one UUID version 4 server-side, embeds the memory, and persists the resulting point. Creation does not add a pre-write existence lookup or collision-retry database round trip.
 
-The store uses create-only semantics: it checks for the generated point before writing and never treats creation as an unrestricted upsert. A UUID collision is regenerated and retried a small bounded number of times internally. Exhaustion becomes an internal error and is logged. Phase 2 does not expose import IDs, idempotency keys, or client-controlled identifiers.
+The Qdrant write uses its actual upsert semantics; Phase 2 does not claim atomic create-only behavior. UUID4 makes accidental collision operationally negligible for this scope, and clients cannot select an identifier to overwrite. Phase 2 does not expose import IDs, idempotency keys, or client-controlled identifiers.
 
 Semantic duplicates and repeated HTTP request idempotency are explicitly deferred. Two successful create requests with identical text may create two memories in Phase 2.
 
@@ -303,9 +303,9 @@ class MemoryStore(Protocol):
 
 The protocol describes domain behavior only. Qdrant request models do not cross it.
 
-## 9. Tenant Isolation
+## 9. User-Scoped Retrieval and Storage-Level Tenant Isolation
 
-Tenant isolation is a store invariant, not a route convention.
+Tenant-scoped data partitioning is a store invariant, not merely a route convention.
 
 Every selection operation includes a Qdrant-side `user_id == requested_user_id` condition:
 
@@ -318,6 +318,10 @@ Every selection operation includes a Qdrant-side `user_id == requested_user_id` 
 No operation retrieves a broad cross-user result set and filters it in Python.
 
 An absent memory and a memory owned by another user both return `MemoryNotFound`. The API never reveals that another user's identifier exists.
+
+This is storage-level tenant isolation, not complete authorization. Phase 2 has no authentication mechanism that binds the network caller's identity to the `{user_id}` path parameter. A caller that can reach the API can request another path user unless a trusted upstream layer prevents it. Authentication, authenticated-principal-to-user binding, and access-control policy are production-hardening work for a later phase.
+
+Cross-user Qdrant tests remain mandatory because they prove user-scoped retrieval and mutation behavior at the storage/query layer. They do not claim that the HTTP API authenticates callers.
 
 ### 9.1 Update safety
 
@@ -386,9 +390,8 @@ This contract permits the later evaluation layer to sweep thresholds such as 0.6
 2. Generate a UUID version 4 and UTC timestamps.
 3. Call `embed_documents([text])`.
 4. Validate the resulting vector.
-5. Call the store's create-only operation.
-6. Handle a defensive UUID collision internally.
-7. Return the stored memory with HTTP 201.
+5. Persist the point using the store's documented Qdrant upsert operation.
+6. Return the stored memory with HTTP 201.
 
 ### 11.2 Get and list
 
@@ -562,7 +565,7 @@ Adapter exceptions are translated into application exceptions before reaching HT
 | Collection dimension, metric, metadata, or index mismatch | 503 | `memory_store_misconfigured` |
 | Unexpected internal failure | 500 | `internal_error` |
 
-Each application error response contains a stable code and safe message. Infrastructure details and stack traces appear only in structured logs. Other-user resources deliberately use `memory_not_found` rather than an authorization-distinguishing response.
+Each application error response contains a stable code and safe message. Infrastructure details and stack traces appear only in structured logs. Other-user resources deliberately use `memory_not_found` so storage behavior does not disclose point ownership. This does not replace caller authentication or authorization, which are out of scope.
 
 ## 15. Dependency Injection and Composition
 
@@ -591,7 +594,7 @@ Unit tests require neither Docker nor model downloads:
 - document creation uses `embed_documents`;
 - search uses `embed_query`;
 - vector count, dimension, and finite-value validation;
-- create generates server-owned identifiers;
+- create generates one server-owned UUID4 without a pre-write lookup;
 - metadata-only patch does not re-embed;
 - text patch does re-embed;
 - empty patch is rejected;
@@ -640,7 +643,9 @@ Known test vectors make score expectations hand-checkable. Tests assert descendi
 
 ### 16.4 FastEmbed tests
 
-The adapter is unit-tested with an injected model double. A separate opt-in smoke test may load the real model and verify 384 finite values for both query and document inputs. The default suite never requires an external paid API or a network model download.
+The adapter is unit-tested with an injected model double. Tests prove `embed_query` consumes `TextEmbedding.query_embed(...)` and `embed_documents` consumes `TextEmbedding.passage_embed(...)`; the generic FastEmbed `embed(...)` method is not used for these retrieval paths. The tests pass unmodified text into the adapter and assert that application code adds no manual query or passage prefixes.
+
+A separate opt-in smoke test may load the real model and verify 384 finite values for both query and document inputs. The default suite never requires an external paid API or a network model download.
 
 ## 17. Docker and Runtime Changes
 
@@ -709,7 +714,7 @@ Phase 2 is complete only when:
 5. The API and Qdrant containers reach healthy states.
 6. `/health` remains independent of Qdrant.
 7. `/ready` accurately reports Qdrant and schema readiness.
-8. Every search is filtered by user inside Qdrant.
+8. Every search is filtered by user inside Qdrant, providing storage-level tenant isolation without claiming HTTP caller authorization.
 9. Cross-user get, list, search, patch, and delete tests pass.
 10. Search results retain raw, unrounded Qdrant similarity scores.
 11. Server-side top-k, score-threshold, and metadata-filter tests pass.
