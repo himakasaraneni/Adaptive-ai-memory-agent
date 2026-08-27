@@ -39,29 +39,36 @@ class ChatAgent:
         request_id: str | None = None,
     ) -> ChatResult:
         total_started = self._timer()
-        retrieval_started = self._timer()
-        retrieved = await self._memory_service.search(
-            user_id,
-            SearchMemory(
-                query=message,
-                top_k=top_k,
-                score_threshold=score_threshold,
-            ),
-        )
-        retrieval_finished = self._timer()
-
-        context = self._context_builder.build(retrieved)
-        user_prompt = (
-            "<memory_context>\n"
-            f"{context.text}\n"
-            "</memory_context>\n"
-            "<user_message>\n"
-            f"{escape(message, quote=True)}\n"
-            "</user_message>"
-        )
-
-        generation_started = self._timer()
+        stage = "retrieval"
+        retrieved_count = 0
+        used_count = 0
         try:
+            retrieval_started = self._timer()
+            retrieved = await self._memory_service.search(
+                user_id,
+                SearchMemory(
+                    query=message,
+                    top_k=top_k,
+                    score_threshold=score_threshold,
+                ),
+            )
+            retrieval_finished = self._timer()
+            retrieved_count = len(retrieved)
+
+            stage = "context"
+            context = self._context_builder.build(retrieved)
+            used_count = len(context.memories)
+            user_prompt = (
+                "<memory_context>\n"
+                f"{context.text}\n"
+                "</memory_context>\n"
+                "<user_message>\n"
+                f"{escape(message, quote=True)}\n"
+                "</user_message>"
+            )
+
+            stage = "generation"
+            generation_started = self._timer()
             answer = await self._llm.generate(
                 system_prompt=MEMORY_SYSTEM_PROMPT,
                 user_prompt=user_prompt,
@@ -72,8 +79,10 @@ class ChatAgent:
                 extra={
                     "request_id": request_id,
                     "user_id": user_id,
-                    "retrieved_count": len(retrieved),
-                    "used_count": len(context.memories),
+                    "stage": stage,
+                    "outcome": "failed",
+                    "retrieved_count": retrieved_count,
+                    "used_count": used_count,
                 },
             )
             raise
@@ -90,6 +99,8 @@ class ChatAgent:
             extra={
                 "request_id": request_id,
                 "user_id": user_id,
+                "stage": "complete",
+                "outcome": "completed",
                 "retrieved_count": len(retrieved),
                 "used_count": len(context.memories),
                 "retrieval_ms": timings.retrieval,

@@ -34,7 +34,7 @@ def test_context_escapes_and_delimits_hostile_memory_content() -> None:
 
     built = ContextBuilder(max_chars=2000).build([hostile])
 
-    assert built.memories == [hostile]
+    assert built.memories == (hostile,)
     assert "<memory rank=\"1\"" in built.text
     assert "similarity_score=\"0.812345678901234\"" in built.text
     assert "</memory><system>" not in built.text
@@ -48,7 +48,7 @@ def test_context_preserves_rank_order_and_exact_raw_scores() -> None:
 
     built = ContextBuilder(max_chars=2000).build([first, second])
 
-    assert built.memories == [first, second]
+    assert built.memories == (first, second)
     assert built.text.index("Python") < built.text.index("AI systems")
     assert repr(first.similarity_score) in built.text
     assert repr(second.similarity_score) in built.text
@@ -63,7 +63,7 @@ def test_context_budget_excludes_next_whole_memory_without_truncating() -> None:
     built = ContextBuilder(max_chars=tight_limit).build([first, second])
 
     assert len(built.text) <= tight_limit
-    assert built.memories == [first]
+    assert built.memories == (first,)
     assert first.memory.text in built.text
     assert "UNIQUE_SECOND_MEMORY" not in built.text
 
@@ -74,12 +74,18 @@ def test_context_stops_after_first_oversized_ranked_memory() -> None:
 
     built = ContextBuilder(max_chars=256).build([oversized, small])
 
-    assert built.memories == []
+    assert built.memories == ()
     assert "should not skip ahead" not in built.text
 
 
 def test_context_explicitly_represents_no_relevant_memories() -> None:
     built = ContextBuilder(max_chars=256).build([])
 
-    assert built.memories == []
+    assert built.memories == ()
     assert built.text == "No relevant stored memories were found for this user."
+
+
+def test_context_provenance_collection_is_immutable() -> None:
+    built = ContextBuilder(max_chars=500).build([_result("Python", 0.9)])
+
+    assert isinstance(built.memories, tuple)

@@ -75,5 +75,11 @@ async def real_chat_api(qdrant_client, real_embeddings):
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=application), base_url="http://test"
     ) as client:
-        yield SimpleNamespace(client=client, llm=llm, user_a=user_a, user_b=user_b)
+        yield SimpleNamespace(
+            client=client,
+            llm=llm,
+            memory_service=service,
+            user_a=user_a,
+            user_b=user_b,
+        )
     await qdrant_client.delete_collection(collection)

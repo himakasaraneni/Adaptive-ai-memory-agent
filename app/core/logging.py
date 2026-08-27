@@ -18,6 +18,7 @@ class JsonFormatter(logging.Formatter):
         "retrieval_ms",
         "generation_ms",
         "total_ms",
+        "stage",
         "outcome",
     )
 

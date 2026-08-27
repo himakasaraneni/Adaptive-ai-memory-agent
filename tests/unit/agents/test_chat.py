@@ -31,9 +31,12 @@ class ReadOnlyMemoryServiceSpy:
         self.results = results
         self.search_calls: list[tuple[str, SearchMemory]] = []
         self.mutations: list[str] = []
+        self.search_error: Exception | None = None
 
     async def search(self, user_id: str, request: SearchMemory) -> list[ScoredMemory]:
         self.search_calls.append((user_id, request))
+        if self.search_error:
+            raise self.search_error
         return self.results
 
     async def create(self, *args: object, **kwargs: object) -> None:
@@ -72,7 +75,7 @@ async def test_chat_orchestrates_scoped_search_context_and_generation() -> None:
 
     result = await agent.respond(
         user_id="user-a",
-        message="What language do I prefer?",
+        message="  What language do I prefer?  ",
         top_k=3,
         score_threshold=0.7,
         request_id="request-1",
@@ -80,7 +83,7 @@ async def test_chat_orchestrates_scoped_search_context_and_generation() -> None:
 
     assert service.search_calls[0][0] == "user-a"
     search = service.search_calls[0][1]
-    assert search.query == "What language do I prefer?"
+    assert search.query == "  What language do I prefer?  "
     assert search.top_k == 3
     assert search.score_threshold == 0.7
     assert provider.requests[0][0] == MEMORY_SYSTEM_PROMPT
@@ -185,3 +188,32 @@ async def test_chat_logs_operational_fields_without_prompt_or_memory_text(caplog
     assert record.request_id == "req-safe"
     assert record.retrieved_count == 1
     assert record.used_count == 1
+
+
+@pytest.mark.anyio
+async def test_chat_logs_request_correlated_retrieval_failures(caplog) -> None:
+    service = ReadOnlyMemoryServiceSpy([])
+    service.search_error = RuntimeError("qdrant unavailable")
+    agent = ChatAgent(
+        memory_service=service,
+        context_builder=ContextBuilder(max_chars=500),
+        llm=DeterministicLLMProvider(),
+        timer=Timer([1, 1]),
+    )
+
+    with caplog.at_level("ERROR"), pytest.raises(RuntimeError):
+        await agent.respond(
+            user_id="user-a",
+            message="question",
+            top_k=5,
+            score_threshold=0.65,
+            request_id="req-retrieval",
+        )
+
+    record = next(record for record in caplog.records if record.message == "chat_failed")
+    assert record.request_id == "req-retrieval"
+    assert record.user_id == "user-a"
+    assert record.stage == "retrieval"
+    assert record.outcome == "failed"
+    assert record.retrieved_count == 0
+    assert record.used_count == 0

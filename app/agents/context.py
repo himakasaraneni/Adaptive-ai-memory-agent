@@ -15,7 +15,7 @@ NO_MEMORY_CONTEXT = "No relevant stored memories were found for this user."
 @dataclass(frozen=True)
 class BuiltContext:
     text: str
-    memories: list[ScoredMemory]
+    memories: tuple[ScoredMemory, ...]
 
 
 class ContextBuilder:
@@ -42,10 +42,10 @@ class ContextBuilder:
             included.append(result)
 
         if not included:
-            return BuiltContext(text=NO_MEMORY_CONTEXT, memories=[])
+            return BuiltContext(text=NO_MEMORY_CONTEXT, memories=())
         return BuiltContext(
             text=self._OPEN + "".join(blocks) + self._CLOSE,
-            memories=included,
+            memories=tuple(included),
         )
 
     @staticmethod

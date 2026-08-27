@@ -59,10 +59,17 @@ class PatchMemory(BaseModel):
 class SearchMemory(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=10_000)]
+    query: Annotated[str, StringConstraints(min_length=1, max_length=10_000)]
     top_k: int = Field(default=10, ge=1, le=100)
     score_threshold: float | None = Field(default=None, ge=-1.0, le=1.0)
     filters: MemoryFilters | None = None
+
+    @field_validator("query")
+    @classmethod
+    def reject_blank_query_without_changing_it(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("query cannot be blank")
+        return value
 
 
 class MemoryService:

@@ -57,6 +57,8 @@ def test_json_formatter_preserves_approved_chat_operational_fields() -> None:
     record.retrieved_count = 2
     record.used_count = 1
     record.total_ms = 12.5
+    record.stage = "generation"
+    record.outcome = "completed"
 
     event = json.loads(JsonFormatter().format(record))
 
@@ -65,3 +67,5 @@ def test_json_formatter_preserves_approved_chat_operational_fields() -> None:
     assert event["retrieved_count"] == 2
     assert event["used_count"] == 1
     assert event["total_ms"] == 12.5
+    assert event["stage"] == "generation"
+    assert event["outcome"] == "completed"

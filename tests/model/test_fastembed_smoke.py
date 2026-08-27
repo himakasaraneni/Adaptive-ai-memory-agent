@@ -1,4 +1,5 @@
 import math
+from pathlib import Path
 
 import pytest
 
@@ -7,10 +8,10 @@ from app.embeddings.fastembed import FastEmbedEmbeddingProvider
 
 @pytest.mark.model
 @pytest.mark.anyio
-async def test_real_model_produces_384_finite_query_and_passage_vectors(tmp_path) -> None:
+async def test_real_model_produces_384_finite_query_and_passage_vectors() -> None:
     provider = FastEmbedEmbeddingProvider(
         model_name="BAAI/bge-small-en-v1.5",
-        cache_dir=str(tmp_path),
+        cache_dir=str(Path.cwd() / ".fastembed-cache"),
         dimensions=384,
     )
 
