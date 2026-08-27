@@ -152,7 +152,27 @@ class QdrantMemoryStore:
         score_threshold: float | None,
         filters: MemoryFilters | None,
     ) -> list[ScoredMemory]:
-        raise NotImplementedError
+        try:
+            response = await self.client.query_points(
+                collection_name=self.collection_name,
+                query=list(query_vector),
+                query_filter=_selection_filter(user_id, filters),
+                limit=top_k,
+                score_threshold=score_threshold,
+                with_payload=True,
+                with_vectors=False,
+            )
+            return [
+                ScoredMemory(
+                    memory=_point_to_memory(point),
+                    similarity_score=float(point.score),
+                )
+                for point in response.points
+            ]
+        except (ValidationError, KeyError, TypeError, ValueError) as exc:
+            raise MemoryStoreMisconfigured(exc) from exc
+        except Exception as exc:
+            raise MemoryStoreUnavailable(exc) from exc
 
     async def update(
         self,
