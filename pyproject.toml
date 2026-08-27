@@ -26,5 +26,9 @@ dev = [
 packages = ["app"]
 
 [tool.pytest.ini_options]
-addopts = "-ra -p no:cacheprovider"
+addopts = ["-ra", "-p", "no:cacheprovider", "-m", "not integration and not model"]
 testpaths = ["tests"]
+markers = [
+    "integration: requires running local services",
+    "model: downloads or loads the production embedding model",
+]
