@@ -11,6 +11,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.116,<1",
     "fastembed>=0.8,<1",
+    "openai>=3,<4",
     "pydantic-settings>=2.10,<3",
     "qdrant-client>=1.19,<2",
     "uvicorn[standard]>=0.35,<1",
@@ -26,9 +27,10 @@ dev = [
 packages = ["app"]
 
 [tool.pytest.ini_options]
-addopts = ["-ra", "-p", "no:cacheprovider", "-m", "not integration and not model"]
+addopts = ["-ra", "-p", "no:cacheprovider", "-m", "not integration and not model and not llm"]
 testpaths = ["tests"]
 markers = [
     "integration: requires running local services",
     "model: downloads or loads the production embedding model",
+    "llm: calls the configured hosted language model",
 ]
