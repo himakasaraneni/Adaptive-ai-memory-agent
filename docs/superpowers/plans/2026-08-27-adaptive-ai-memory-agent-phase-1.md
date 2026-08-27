@@ -26,6 +26,7 @@
 
 **Files:**
 - Create: `pyproject.toml`
+- Create: `README.md`
 - Create: `.gitignore`
 - Create: `.env.example`
 - Create: `app/__init__.py`
@@ -38,7 +39,7 @@
 - Consumes: Environment variables with the `AAMA_` prefix and optional `.env` values.
 - Produces: `Settings(BaseSettings)` and `get_settings() -> Settings`.
 
-- [ ] **Step 1: Create packaging metadata and the failing configuration tests**
+- [ ] **Step 1: Create packaging metadata, a minimal installable README, and the failing configuration tests**
 
 ```python
 from app.core.config import Settings
@@ -303,7 +304,7 @@ git commit -m "build: add API and Qdrant containers"
 - Create: `app/services/__init__.py`
 - Create: `evaluation/README.md`
 - Create: `scripts/README.md`
-- Create: `README.md`
+- Modify: `README.md`
 - Modify: `docs/superpowers/plans/2026-08-27-adaptive-ai-memory-agent-phase-1.md`
 
 **Interfaces:**
