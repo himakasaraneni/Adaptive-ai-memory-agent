@@ -1,7 +1,9 @@
 # Phase 3 Design: Memory-Augmented Conversational Agent
 
-**Status:** Approved for implementation  
-**Base:** Phase 2 commit `346b2196336d0d054838a74f73a9abe49c055e3e`  
+**Status:** Approved for implementation
+
+**Base:** Phase 2 commit `346b2196336d0d054838a74f73a9abe49c055e3e`
+
 **Branch:** `codex/phase3`
 
 ## Objective
