@@ -1,6 +1,6 @@
 # Adaptive AI Memory Agent Phase 1 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Build and verify a production-oriented FastAPI scaffold with environment configuration, lightweight liveness, Docker packaging, and an independently health-checked Qdrant service.
 
@@ -39,7 +39,7 @@
 - Consumes: Environment variables with the `AAMA_` prefix and optional `.env` values.
 - Produces: `Settings(BaseSettings)` and `get_settings() -> Settings`.
 
-- [ ] **Step 1: Create packaging metadata, a minimal installable README, and the failing configuration tests**
+- [x] **Step 1: Create packaging metadata, a minimal installable README, and the failing configuration tests**
 
 ```python
 from app.core.config import Settings
@@ -62,7 +62,7 @@ def test_settings_accept_prefixed_environment_variables(monkeypatch) -> None:
     assert settings.port == 9000
 ```
 
-- [ ] **Step 2: Install development dependencies and verify the tests fail because `app.core.config` is absent**
+- [x] **Step 2: Install development dependencies and verify the tests fail because `app.core.config` is absent**
 
 Run: `python -m pip install -e ".[dev]"`
 
@@ -70,7 +70,7 @@ Run: `python -m pytest tests/test_config.py -v`
 
 Expected: collection fails with `ModuleNotFoundError: No module named 'app.core.config'`.
 
-- [ ] **Step 3: Implement the minimal typed settings model**
+- [x] **Step 3: Implement the minimal typed settings model**
 
 ```python
 from functools import lru_cache
@@ -100,13 +100,13 @@ def get_settings() -> Settings:
     return Settings()
 ```
 
-- [ ] **Step 4: Run the configuration tests**
+- [x] **Step 4: Run the configuration tests**
 
 Run: `python -m pytest tests/test_config.py -v`
 
 Expected: 2 passed.
 
-- [ ] **Step 5: Commit the configuration foundation**
+- [x] **Step 5: Commit the configuration foundation**
 
 ```bash
 git add pyproject.toml .gitignore .env.example app tests
@@ -128,7 +128,7 @@ git commit -m "build: add typed application configuration"
 - Consumes: `Settings` and `get_settings()` from Task 1.
 - Produces: `HealthResponse(BaseModel)`, `router: APIRouter`, `create_app(settings: Settings | None = None) -> FastAPI`, and `app: FastAPI`.
 
-- [ ] **Step 1: Write failing API behavior tests**
+- [x] **Step 1: Write failing API behavior tests**
 
 ```python
 from fastapi.testclient import TestClient
@@ -164,13 +164,13 @@ def test_health_does_not_require_qdrant() -> None:
     assert response.status_code == 200
 ```
 
-- [ ] **Step 2: Verify the API tests fail because `app.main` is absent**
+- [x] **Step 2: Verify the API tests fail because `app.main` is absent**
 
 Run: `python -m pytest tests/test_app.py tests/test_health.py -v`
 
 Expected: collection fails with `ModuleNotFoundError: No module named 'app.main'`.
 
-- [ ] **Step 3: Implement the response model, router factory, and application factory**
+- [x] **Step 3: Implement the response model, router factory, and application factory**
 
 ```python
 from typing import Literal
@@ -215,13 +215,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 app = create_app()
 ```
 
-- [ ] **Step 4: Run all tests and confirm they pass**
+- [x] **Step 4: Run all tests and confirm they pass**
 
 Run: `python -m pytest -v`
 
 Expected: 6 passed.
 
-- [ ] **Step 5: Commit the FastAPI liveness slice**
+- [x] **Step 5: Commit the FastAPI liveness slice**
 
 ```bash
 git add app tests
@@ -240,7 +240,7 @@ git commit -m "feat: add FastAPI liveness endpoint"
 - Consumes: ASGI object `app.main:app` and `AAMA_*` settings from Tasks 1–2.
 - Produces: `api` and `qdrant` Compose services; `qdrant_storage` named volume.
 
-- [ ] **Step 1: Add a resolved Compose contract test and verify it fails before configuration exists**
+- [x] **Step 1: Add a resolved Compose contract test and verify it fails before configuration exists**
 
 Create `tests/test_container_config.py`:
 
@@ -266,13 +266,13 @@ Run: `python -m pytest tests/test_container_config.py -v`
 
 Expected: FAIL because Compose cannot find a configuration file.
 
-- [ ] **Step 2: Create the non-root application image and Compose configuration**
+- [x] **Step 2: Create the non-root application image and Compose configuration**
 
 The Dockerfile installs the project into `python:3.12-slim`, creates an unprivileged `appuser`, exposes port 8000, and starts `uvicorn app.main:app --host 0.0.0.0 --port 8000`.
 
 Compose uses `qdrant/qdrant:v1.19.0`, the current stable image verified during planning, mounts `qdrant_storage:/qdrant/storage`, and runs its health check with the image's shell TCP probe against port 6333. The API maps port 8000 and sets `AAMA_QDRANT_URL=http://qdrant:6333` without adding `depends_on`.
 
-- [ ] **Step 3: Run the static contract test and validate resolved Compose configuration**
+- [x] **Step 3: Run the static contract test and validate resolved Compose configuration**
 
 Run: `python -m pytest tests/test_container_config.py -v`
 
@@ -282,7 +282,7 @@ Run: `docker compose config`
 
 Expected: exit code 0 with resolved `api`, `qdrant`, and `qdrant_storage` definitions.
 
-- [ ] **Step 4: Build and start the services, then verify both health paths**
+- [x] **Step 4: Build and start the services, then verify both health paths**
 
 Run: `docker compose up --build -d`
 
@@ -294,7 +294,7 @@ Run: `curl http://localhost:8000/health`
 
 Expected: HTTP 200 and `{"status":"ok","service":"adaptive-ai-memory-agent","environment":"development"}`.
 
-- [ ] **Step 5: Commit container support**
+- [x] **Step 5: Commit container support**
 
 ```bash
 git add Dockerfile .dockerignore docker-compose.yml docker tests/test_container_config.py
@@ -311,23 +311,37 @@ git commit -m "build: add API and Qdrant containers"
 - Create: `evaluation/README.md`
 - Create: `scripts/README.md`
 - Modify: `README.md`
+- Create: `app/core/logging.py`
+- Create: `tests/test_logging.py`
 - Modify: `docs/superpowers/plans/2026-08-27-adaptive-ai-memory-agent-phase-1.md`
 
 **Interfaces:**
 - Consumes: All Phase 1 runtime, test, and container commands.
 - Produces: Developer onboarding documentation and explicit placeholders-by-package without implementation claims.
 
-- [ ] **Step 1: Create reserved package markers and README documentation**
+- [x] **Step 1: Write failing structured logging tests**
+
+Create `tests/test_logging.py` with assertions that `JsonFormatter` emits valid JSON containing `timestamp`, `level`, `logger`, and `message`, and that `configure_logging("INFO")` installs one JSON-formatted root handler at the requested level.
+
+Run: `python -m pytest tests/test_logging.py -v`
+
+Expected: collection fails because `app.core.logging` does not exist.
+
+- [x] **Step 2: Implement JSON logging and wire it into the application factory**
+
+Use the Python standard library only. `JsonFormatter.format(record)` serializes stable event fields, includes exception text when present, and `configure_logging(level)` replaces root handlers with one stdout stream handler. `create_app` calls it with `settings.log_level`.
+
+- [x] **Step 3: Create reserved package markers and README documentation**
 
 Document prerequisites, local installation, `uv` and `pip` workflows, environment variables, test commands, direct Uvicorn startup, Docker Compose startup, example `/health` request/response, liveness versus readiness, architecture, current Phase 1 scope, future phases, and memory adaptation versus model-weight learning.
 
-- [ ] **Step 2: Run the complete automated test suite**
+- [x] **Step 4: Run the complete automated test suite**
 
 Run: `python -m pytest -v`
 
 Expected: all tests pass with no warnings or errors.
 
-- [ ] **Step 3: Verify direct FastAPI startup and liveness**
+- [x] **Step 5: Verify direct FastAPI startup and liveness**
 
 Run: `python -m uvicorn app.main:app --host 127.0.0.1 --port 8001`
 
@@ -335,7 +349,7 @@ In a second shell run: `curl http://127.0.0.1:8001/health`
 
 Expected: Uvicorn starts successfully and the endpoint returns HTTP 200 with the exact liveness payload.
 
-- [ ] **Step 4: Repeat container verification and inspect the final tree**
+- [x] **Step 6: Repeat container verification and inspect the final tree**
 
 Run: `docker compose config`
 
@@ -345,7 +359,7 @@ Run: `tree /F /A`
 
 Expected: valid Compose configuration, healthy Qdrant, running API, and only Phase 1 repository files.
 
-- [ ] **Step 5: Mark completed plan checkboxes and commit documentation**
+- [x] **Step 7: Mark completed plan checkboxes and commit documentation**
 
 ```bash
 git add README.md app evaluation scripts docs/superpowers/plans/2026-08-27-adaptive-ai-memory-agent-phase-1.md
