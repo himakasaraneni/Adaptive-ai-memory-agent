@@ -11,6 +11,7 @@ from app.memory.filters import MemoryFilters
 from app.models.memory import (
     CreateMemoryRequest,
     MemoryListResponse,
+    MemoryHistoryResponse,
     MemoryResponse,
     MemorySearchResponse,
     PatchMemoryRequest,
@@ -65,6 +66,11 @@ def create_memories_router() -> APIRouter:
         return MemorySearchResponse(
             items=[ScoredMemoryResponse.from_domain(item) for item in results]
         )
+
+    @router.get("/{memory_id}/history", response_model=MemoryHistoryResponse)
+    async def memory_history(user_id: UserId, memory_id: UUID, service: MemoryServiceDep):
+        items = await service.history(user_id, memory_id)
+        return MemoryHistoryResponse(items=[MemoryResponse.from_domain(item) for item in items])
 
     @router.get("/{memory_id}", response_model=MemoryResponse)
     async def get_memory(user_id: UserId, memory_id: UUID, service: MemoryServiceDep):

@@ -13,7 +13,10 @@ from app.embeddings.fastembed import FastEmbedEmbeddingProvider
 from app.memory.qdrant import QdrantMemoryStore
 from app.memory.store import MemoryStore
 from app.llm.openai import OpenAIResponsesProvider
+from app.llm.memory_openai import OpenAIMemoryIntelligenceProvider
+from app.memory.policy import MemoryPolicy
 from app.services.memory import MemoryService
+from app.services.memory_lifecycle import MemoryLifecycleService
 
 
 def build_dependencies(settings: Settings):
@@ -40,16 +43,34 @@ def build_chat_agent(settings: Settings, service: MemoryService) -> ChatAgent:
     if settings.llm_api_key is None or not settings.llm_api_key.get_secret_value().strip():
         llm = _MissingLLMProvider()
     else:
+        api_key = settings.llm_api_key.get_secret_value()
         llm = OpenAIResponsesProvider(
-            api_key=settings.llm_api_key.get_secret_value(),
+            api_key=api_key,
             model=settings.llm_model,
             timeout_seconds=settings.llm_timeout_seconds,
             max_output_tokens=settings.llm_max_output_tokens,
+        )
+    lifecycle = None
+    if settings.memory_auto_write and settings.llm_api_key is not None and settings.llm_api_key.get_secret_value().strip():
+        lifecycle = MemoryLifecycleService(
+            provider=OpenAIMemoryIntelligenceProvider(
+                api_key=settings.llm_api_key.get_secret_value(),
+                model=settings.memory_intelligence_model,
+                timeout_seconds=settings.memory_intelligence_timeout_seconds,
+                max_output_tokens=settings.memory_intelligence_max_output_tokens,
+                max_candidates=settings.memory_max_candidates,
+            ),
+            policy=MemoryPolicy(),
+            memories=service,
+            enabled=True,
+            match_threshold=settings.memory_match_threshold,
+            match_top_k=settings.memory_match_top_k,
         )
     return ChatAgent(
         memory_service=service,
         context_builder=ContextBuilder(max_chars=settings.chat_context_max_chars),
         llm=llm,
+        lifecycle=lifecycle,
     )
 
 
