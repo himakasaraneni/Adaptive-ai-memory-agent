@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 from app.core.errors import EmbeddingResultInvalid, MemoryNotFound
 from app.embeddings.base import EmbeddingProvider
 from app.memory.filters import MemoryFilters, MemoryPage
-from app.memory.models import JsonScalar, Memory, ScoredMemory, validate_metadata
+from app.memory.models import JsonScalar, Memory, MemoryStatus, ScoredMemory, validate_metadata
 from app.memory.store import MemoryStore
 
 
@@ -85,6 +85,9 @@ class MemoryService:
         self.clock = clock or (lambda: datetime.now(timezone.utc))
 
     async def create(self, user_id: str, request: CreateMemory) -> Memory:
+        return await self.create_lifecycle(user_id, request)
+
+    async def create_lifecycle(self, user_id: str, request: CreateMemory, *, supersedes: UUID | None = None) -> Memory:
         user_id = _validate_user_id(user_id)
         now = self.clock()
         memory = Memory(
@@ -96,12 +99,55 @@ class MemoryService:
             metadata=request.metadata,
             created_at=now,
             updated_at=now,
+            supersedes=supersedes,
         )
         vectors = await self.embeddings.embed_documents([memory.text])
         if len(vectors) != 1:
             raise EmbeddingResultInvalid()
         vector = _validate_vector(vectors[0], self.embeddings.dimensions)
         return await self.store.create(memory, vector)
+
+    async def supersede(self, user_id: str, old_memory_id: UUID, request: CreateMemory) -> tuple[Memory, Memory]:
+        user_id = _validate_user_id(user_id)
+        old = await self.store.get(user_id, old_memory_id)
+        if old is None or old.memory_status is not MemoryStatus.ACTIVE:
+            raise MemoryNotFound()
+        new = await self.create_lifecycle(user_id, request, supersedes=old_memory_id)
+        if await self.store.get(user_id, new.memory_id) is None:
+            raise MemoryNotFound()
+        now = self.clock()
+        updated_old = old.model_copy(update={"memory_status": MemoryStatus.SUPERSEDED, "superseded_by": new.memory_id, "superseded_at": now, "updated_at": now})
+        result = await self.store.update(user_id, old_memory_id, updated_old, None)
+        if result is None:
+            raise MemoryNotFound()
+        return result, new
+
+    async def history(self, user_id: str, memory_id: UUID, *, max_items: int = 100) -> list[Memory]:
+        user_id = _validate_user_id(user_id)
+        root = await self.store.get(user_id, memory_id)
+        if root is None:
+            raise MemoryNotFound()
+        seen: set[UUID] = set()
+        current = root
+        while current.supersedes is not None:
+            if current.memory_id in seen or len(seen) >= max_items:
+                raise ValueError("invalid lifecycle chain")
+            seen.add(current.memory_id)
+            prior = await self.store.get(user_id, current.supersedes)
+            if prior is None:
+                raise MemoryNotFound()
+            current = prior
+        chain: list[Memory] = []
+        while current is not None and len(chain) < max_items:
+            if current.memory_id in {item.memory_id for item in chain}:
+                raise ValueError("invalid lifecycle chain")
+            chain.append(current)
+            if current.superseded_by is None:
+                break
+            current = await self.store.get(user_id, current.superseded_by)
+            if current is None:
+                raise MemoryNotFound()
+        return chain
 
     async def get(self, user_id: str, memory_id: UUID) -> Memory:
         result = await self.store.get(_validate_user_id(user_id), memory_id)

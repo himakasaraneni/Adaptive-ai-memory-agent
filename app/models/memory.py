@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from app.memory.filters import MemoryFilters
-from app.memory.models import JsonScalar, Memory, ScoredMemory, validate_metadata
+from app.memory.models import JsonScalar, Memory, MemoryStatus, ScoredMemory, validate_metadata
 from app.services.memory import CreateMemory, PatchMemory, SearchMemory
 
 
@@ -73,6 +73,10 @@ class MemoryResponse(BaseModel):
     metadata: dict[str, JsonScalar]
     created_at: datetime
     updated_at: datetime
+    memory_status: MemoryStatus
+    supersedes: UUID | None = None
+    superseded_by: UUID | None = None
+    superseded_at: datetime | None = None
 
     @classmethod
     def from_domain(cls, memory: Memory) -> "MemoryResponse":
@@ -94,3 +98,7 @@ class MemoryListResponse(BaseModel):
 
 class MemorySearchResponse(BaseModel):
     items: list[ScoredMemoryResponse]
+
+
+class MemoryHistoryResponse(BaseModel):
+    items: list[MemoryResponse]

@@ -14,7 +14,7 @@ from qdrant_client.http.exceptions import ApiException
 
 from app.core.errors import MemoryStoreMisconfigured, MemoryStoreUnavailable
 from app.memory.filters import DependencyReadiness, MemoryFilters, MemoryPage
-from app.memory.models import Memory, ScoredMemory
+from app.memory.models import Memory, MemoryStatus, ScoredMemory
 
 
 class QdrantMemoryStore:
@@ -37,7 +37,7 @@ class QdrantMemoryStore:
             "embedding_model": self.embedding_model,
             "embedding_dimensions": self.dimensions,
             "distance": "Cosine",
-            "schema_version": 1,
+            "schema_version": 2,
         }
 
     async def initialize(self) -> None:
@@ -61,13 +61,38 @@ class QdrantMemoryStore:
                 ),
                 wait=True,
             )
-            for field_name in ("memory_type", "source"):
+            for field_name in ("memory_type", "source", "memory_status"):
                 await self.client.create_payload_index(
                     collection_name=self.collection_name,
                     field_name=field_name,
                     field_schema=models.PayloadSchemaType.KEYWORD,
                     wait=True,
                 )
+            self._verify_collection(await self.client.get_collection(self.collection_name))
+        except MemoryStoreMisconfigured:
+            raise
+        except Exception as exc:
+            raise MemoryStoreUnavailable(exc) from exc
+
+    async def migrate_to_v2(self, *, page_size: int = 100) -> None:
+        """Idempotently backfill lifecycle state and publish schema metadata last."""
+        try:
+            if not await self.client.collection_exists(self.collection_name):
+                raise MemoryStoreMisconfigured()
+            info = await self.client.get_collection(self.collection_name)
+            vectors = info.config.params.vectors
+            if not isinstance(vectors, models.VectorParams) or vectors.size != self.dimensions or vectors.distance != models.Distance.COSINE:
+                raise MemoryStoreMisconfigured()
+            offset = None
+            while True:
+                points, offset = await self.client.scroll(collection_name=self.collection_name, limit=page_size, offset=offset, with_payload=True, with_vectors=False)
+                missing = [point.id for point in points if "memory_status" not in (point.payload or {})]
+                if missing:
+                    await self.client.set_payload(collection_name=self.collection_name, payload={"memory_status": MemoryStatus.ACTIVE.value}, points=missing, wait=True)
+                if offset is None:
+                    break
+            await self.client.create_payload_index(collection_name=self.collection_name, field_name="memory_status", field_schema=models.PayloadSchemaType.KEYWORD, wait=True)
+            await self.client.update_collection(collection_name=self.collection_name, metadata=self.collection_metadata)
             self._verify_collection(await self.client.get_collection(self.collection_name))
         except MemoryStoreMisconfigured:
             raise
@@ -231,7 +256,7 @@ class QdrantMemoryStore:
 
     def _verify_collection(self, info: models.CollectionInfo) -> None:
         vectors = info.config.params.vectors
-        required_indexes = {"user_id", "memory_type", "source"}
+        required_indexes = {"user_id", "memory_type", "source", "memory_status"}
         try:
             valid = (
                 isinstance(vectors, models.VectorParams)
@@ -259,6 +284,7 @@ def _owner_filter(user_id: str, memory_id: UUID | None = None) -> models.Filter:
 def _selection_filter(user_id: str, filters: MemoryFilters | None) -> models.Filter:
     result = _owner_filter(user_id)
     must = list(result.must or [])
+    must.append(models.FieldCondition(key="memory_status", match=models.MatchValue(value=MemoryStatus.ACTIVE.value)))
     if filters is not None:
         if filters.memory_type is not None:
             must.append(models.FieldCondition(key="memory_type", match=models.MatchValue(value=filters.memory_type)))
@@ -280,6 +306,10 @@ def _memory_to_payload(memory: Memory) -> dict[str, object]:
         "metadata": memory.metadata,
         "created_at": memory.created_at.isoformat(),
         "updated_at": memory.updated_at.isoformat(),
+        "memory_status": memory.memory_status.value,
+        "supersedes": str(memory.supersedes) if memory.supersedes else None,
+        "superseded_by": str(memory.superseded_by) if memory.superseded_by else None,
+        "superseded_at": memory.superseded_at.isoformat() if memory.superseded_at else None,
     }
 
 
