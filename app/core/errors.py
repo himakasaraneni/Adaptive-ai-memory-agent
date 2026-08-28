@@ -63,3 +63,7 @@ class MemoryIntelligenceResponseInvalid(ApplicationError):
 class MemoryLifecyclePartialFailure(ApplicationError):
     code = "memory_lifecycle_partial_failure"
     message = "Memory lifecycle processing partially failed."
+
+    def __init__(self, cause: Exception | None = None, *, actions: list[object] | None = None) -> None:
+        super().__init__(cause)
+        self.actions = list(actions or [])
