@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 
 from app.agents.models import ChatResult, ChatTimings
 from app.memory.models import JsonScalar, ScoredMemory
+from app.memory.lifecycle import MemoryProcessingResult
 
 
 class ChatRequest(BaseModel):
@@ -48,6 +49,7 @@ class ChatResponse(BaseModel):
     answer: str
     memories: list[ChatMemoryResponse]
     timings_ms: ChatTimings
+    memory_processing: MemoryProcessingResult
 
     @classmethod
     def from_domain(cls, result: ChatResult) -> "ChatResponse":
@@ -55,4 +57,5 @@ class ChatResponse(BaseModel):
             answer=result.answer,
             memories=[ChatMemoryResponse.from_domain(item) for item in result.memories],
             timings_ms=result.timings_ms,
+            memory_processing=result.memory_processing,
         )

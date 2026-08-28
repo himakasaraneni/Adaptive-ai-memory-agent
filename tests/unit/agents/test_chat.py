@@ -9,6 +9,7 @@ from app.core.errors import LLMProviderUnavailable
 from app.memory.models import Memory, ScoredMemory
 from app.services.memory import SearchMemory
 from tests.fakes.llm import DeterministicLLMProvider
+from app.memory.lifecycle import MemoryProcessingResult
 
 
 def _scored(text: str, score: float, user_id: str = "user-a") -> ScoredMemory:
@@ -217,3 +218,31 @@ async def test_chat_logs_request_correlated_retrieval_failures(caplog) -> None:
     assert record.outcome == "failed"
     assert record.retrieved_count == 0
     assert record.used_count == 0
+
+
+@pytest.mark.anyio
+async def test_lifecycle_runs_after_generation_with_user_message_only() -> None:
+    events = []
+    class LLM:
+        async def generate(self, **kwargs): events.append("generation"); return "assistant secret"
+    class Lifecycle:
+        async def process(self, **kwargs): events.append(("memory", kwargs)); return MemoryProcessingResult(status="no_candidates")
+    agent = ChatAgent(memory_service=ReadOnlyMemoryServiceSpy([]), context_builder=ContextBuilder(max_chars=256), llm=LLM(), lifecycle=Lifecycle(), timer=Timer([1,1.01,1.02,1.03,1.04,1.05,1.06,1.08]))
+    result = await agent.respond(user_id="u", message="user source", top_k=1, score_threshold=.7, request_id="r")
+    assert events[0] == "generation"
+    assert events[1][1]["user_message"] == "user source"
+    assert "assistant secret" not in str(events[1])
+    assert result.memory_processing.status == "no_candidates"
+    assert result.timings_ms.memory_processing == 10.0
+    assert result.timings_ms.total == 80.0
+
+
+@pytest.mark.anyio
+async def test_lifecycle_failure_preserves_generated_answer() -> None:
+    class Lifecycle:
+        async def process(self, **kwargs): raise RuntimeError("private provider detail")
+    agent = ChatAgent(memory_service=ReadOnlyMemoryServiceSpy([]), context_builder=ContextBuilder(max_chars=256), llm=DeterministicLLMProvider(answer="safe answer"), lifecycle=Lifecycle(), timer=Timer([1,1,1,1,1,1,1,1]))
+    result = await agent.respond(user_id="u",message="hello",top_k=1,score_threshold=.7)
+    assert result.answer == "safe answer"
+    assert result.memory_processing.status == "degraded"
+    assert result.memory_processing.error_code == "memory_processing_failed"

@@ -46,7 +46,8 @@ async def test_chat_returns_typed_answer_exact_provenance_and_raw_score(
     assert body["answer"] == "You prefer Python."
     assert body["memories"][0]["similarity_score"] == 0.823716402053833
     assert body["memories"][0]["text"] == "Uses Python"
-    assert body["timings_ms"] == {"retrieval": 1.25, "generation": 2.5, "total": 4.0}
+    assert body["timings_ms"] == {"retrieval": 1.25, "generation": 2.5, "memory_processing": 0.0, "total": 4.0}
+    assert body["memory_processing"] == {"status": "disabled", "actions": [], "error_code": None}
     call = fake_chat_agent.calls[0]
     assert call["user_id"] == "user_A"
     assert call["message"] == "What language do I prefer?"
