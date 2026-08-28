@@ -6,6 +6,7 @@ from typing import Any, TypeVar
 
 from openai import AsyncOpenAI
 from pydantic import BaseModel
+from pydantic import ValidationError
 
 from app.core.errors import MemoryIntelligenceResponseInvalid, MemoryIntelligenceUnavailable
 from app.memory.lifecycle import MemoryCandidate, MemoryCandidateBatch, MemoryRelationshipDecision
@@ -27,6 +28,8 @@ class OpenAIMemoryIntelligenceProvider:
     async def _parse(self, *, instructions: str, input: str, text_format: type[T]) -> T:
         try:
             response = await self._client.responses.parse(model=self._model, instructions=instructions, input=input, text_format=text_format, max_output_tokens=self._max_output_tokens, store=False)
+        except ValidationError as exc:
+            raise MemoryIntelligenceResponseInvalid(exc) from exc
         except Exception as exc:
             raise MemoryIntelligenceUnavailable(exc) from exc
         try:
@@ -54,4 +57,3 @@ class OpenAIMemoryIntelligenceProvider:
             ],
         }
         return await self._parse(instructions=CLASSIFICATION_INSTRUCTIONS, input=json.dumps(payload), text_format=MemoryRelationshipDecision)
-

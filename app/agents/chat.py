@@ -101,7 +101,7 @@ class ChatAgent:
                 error_code = getattr(exc, "code", "memory_processing_failed")
                 actions = getattr(exc, "actions", [])
                 memory_processing = MemoryProcessingResult(status="degraded", actions=actions, error_code=error_code)
-                logger.exception("memory_processing_degraded", extra={"request_id": request_id, "user_id": user_id, "stage": "memory_processing", "outcome": "degraded", "error_code": error_code})
+                logger.warning("memory_processing_degraded", extra={"request_id": request_id, "user_id": user_id, "stage": "memory_processing", "outcome": "degraded", "error_code": error_code})
             memory_finished = self._timer()
             memory_processing_ms = _milliseconds(memory_finished - memory_started)
         total_finished = self._timer()

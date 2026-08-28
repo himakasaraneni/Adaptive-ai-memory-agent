@@ -49,3 +49,7 @@ def test_sensitive_action_cannot_expose_candidate() -> None:
     with pytest.raises(ValidationError):
         MemoryAction(action="ignore_sensitive", candidate="secret")
 
+
+def test_distinct_relationship_cannot_name_a_match() -> None:
+    with pytest.raises(ValidationError):
+        MemoryRelationshipDecision(relationship="distinct", matched_memory_id=uuid4(), reason="separate")

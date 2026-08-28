@@ -11,7 +11,8 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
-from app.core.errors import EmbeddingResultInvalid, MemoryNotFound
+from app.core.errors import EmbeddingResultInvalid, MemoryLifecyclePartialFailure, MemoryNotFound, MemoryStoreMisconfigured
+from app.memory.lifecycle import MemoryAction, MemoryActionType
 from app.embeddings.base import EmbeddingProvider
 from app.memory.filters import MemoryFilters, MemoryPage
 from app.memory.models import JsonScalar, Memory, MemoryStatus, ScoredMemory, validate_metadata
@@ -113,14 +114,23 @@ class MemoryService:
         if old is None or old.memory_status is not MemoryStatus.ACTIVE:
             raise MemoryNotFound()
         new = await self.create_lifecycle(user_id, request, supersedes=old_memory_id)
-        if await self.store.get(user_id, new.memory_id) is None:
-            raise MemoryNotFound()
+        verified_new = await self.store.get(user_id, new.memory_id)
+        if verified_new is None or verified_new.supersedes != old_memory_id:
+            raise MemoryStoreMisconfigured()
         now = self.clock()
         updated_old = old.model_copy(update={"memory_status": MemoryStatus.SUPERSEDED, "superseded_by": new.memory_id, "superseded_at": now, "updated_at": now})
-        result = await self.store.update(user_id, old_memory_id, updated_old, None)
-        if result is None:
-            raise MemoryNotFound()
-        return result, new
+        partial_action = MemoryAction(action=MemoryActionType.CREATE, candidate=new.text, created_memory_id=new.memory_id, matched_memory_id=old_memory_id)
+        try:
+            result = await self.store.update(user_id, old_memory_id, updated_old, None)
+            if result is None:
+                raise MemoryNotFound()
+            verified_old = await self.store.get(user_id, old_memory_id)
+            verified_new = await self.store.get(user_id, new.memory_id)
+            if verified_old is None or verified_new is None or verified_old.memory_status is not MemoryStatus.SUPERSEDED or verified_old.superseded_by != new.memory_id or verified_new.supersedes != old_memory_id:
+                raise MemoryStoreMisconfigured()
+            return verified_old, verified_new
+        except Exception as exc:
+            raise MemoryLifecyclePartialFailure(exc, actions=[partial_action]) from exc
 
     async def history(self, user_id: str, memory_id: UUID, *, max_items: int = 100) -> list[Memory]:
         user_id = _validate_user_id(user_id)
@@ -136,6 +146,8 @@ class MemoryService:
             prior = await self.store.get(user_id, current.supersedes)
             if prior is None:
                 raise MemoryNotFound()
+            if prior.superseded_by != current.memory_id:
+                raise MemoryStoreMisconfigured()
             current = prior
         chain: list[Memory] = []
         while current is not None and len(chain) < max_items:
@@ -144,9 +156,16 @@ class MemoryService:
             chain.append(current)
             if current.superseded_by is None:
                 break
-            current = await self.store.get(user_id, current.superseded_by)
-            if current is None:
+            next_memory = await self.store.get(user_id, current.superseded_by)
+            if next_memory is None:
                 raise MemoryNotFound()
+            if next_memory.supersedes != current.memory_id:
+                raise MemoryStoreMisconfigured()
+            current = next_memory
+        if current.superseded_by is not None:
+            raise MemoryStoreMisconfigured()
+        if root.memory_id not in {item.memory_id for item in chain}:
+            raise MemoryStoreMisconfigured()
         return chain
 
     async def get(self, user_id: str, memory_id: UUID) -> Memory:

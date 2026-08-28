@@ -45,6 +45,8 @@ class MemoryRelationshipDecision(BaseModel):
     def require_match_for_linked_relationship(self) -> "MemoryRelationshipDecision":
         if self.relationship is not MemoryRelationship.DISTINCT and self.matched_memory_id is None:
             raise ValueError("matched_memory_id is required")
+        if self.relationship is MemoryRelationship.DISTINCT and self.matched_memory_id is not None:
+            raise ValueError("distinct relationship cannot name a match")
         return self
 
 
@@ -84,4 +86,3 @@ class MemoryProcessingResult(BaseModel):
     status: MemoryProcessingStatus
     actions: list[MemoryAction] = Field(default_factory=list)
     error_code: str | None = None
-

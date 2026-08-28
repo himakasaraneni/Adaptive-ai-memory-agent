@@ -8,6 +8,7 @@ from app.memory.lifecycle import MemoryCandidate, MemoryRelationshipDecision
 from app.memory.models import Memory, ScoredMemory
 from app.memory.policy import MemoryPolicy
 from app.services.memory_lifecycle import MemoryLifecycleService
+from app.core.errors import MemoryLifecyclePartialFailure
 from tests.fakes.memory_intelligence import FakeMemoryIntelligenceProvider
 
 
@@ -68,3 +69,17 @@ async def test_unknown_classifier_id_is_rejected_without_write() -> None:
     p=FakeMemoryIntelligenceProvider([candidate()],[MemoryRelationshipDecision(relationship="duplicate",matched_memory_id=uuid4(),reason="same")])
     with pytest.raises(Exception): await service(p,m).process(user_id="u",user_message="x",request_id="r")
     assert not m.creates and not m.supersedes
+
+
+@pytest.mark.anyio
+async def test_later_candidate_failure_preserves_completed_actions() -> None:
+    class Sequenced(Memories):
+        async def search(self,user_id,request):
+            self.searches.append(request)
+            if len(self.searches)==1: return []
+            now=datetime.now(timezone.utc); old=Memory(memory_id=uuid4(),user_id="u",text="old",created_at=now,updated_at=now)
+            return [ScoredMemory(memory=old,similarity_score=.9)]
+    m=Sequenced(); p=FakeMemoryIntelligenceProvider([candidate("Prefers dark mode"),candidate("Prefers light mode")],[MemoryRelationshipDecision(relationship="duplicate",matched_memory_id=uuid4(),reason="invalid id")])
+    with pytest.raises(MemoryLifecyclePartialFailure) as caught:
+        await service(p,m).process(user_id="u",user_message="preferences",request_id="r")
+    assert caught.value.actions[0].action == "create"

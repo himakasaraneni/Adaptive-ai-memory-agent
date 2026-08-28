@@ -92,6 +92,13 @@ class QdrantMemoryStore:
                 if offset is None:
                     break
             await self.client.create_payload_index(collection_name=self.collection_name, field_name="memory_status", field_schema=models.PayloadSchemaType.KEYWORD, wait=True)
+            verify_offset = None
+            while True:
+                verify_points, verify_offset = await self.client.scroll(collection_name=self.collection_name, limit=page_size, offset=verify_offset, with_payload=True, with_vectors=False)
+                for point in verify_points:
+                    _point_to_memory(point)
+                if verify_offset is None:
+                    break
             await self.client.update_collection(collection_name=self.collection_name, metadata=self.collection_metadata)
             self._verify_collection(await self.client.get_collection(self.collection_name))
         except MemoryStoreMisconfigured:

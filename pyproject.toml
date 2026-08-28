@@ -27,7 +27,7 @@ dev = [
 packages = ["app"]
 
 [tool.pytest.ini_options]
-addopts = ["-ra", "-p", "no:cacheprovider", "-m", "not integration and not model and not llm"]
+addopts = ["-ra", "-p", "no:cacheprovider", "-m", "not integration and not model and not llm and not memory_llm"]
 testpaths = ["tests"]
 markers = [
     "integration: requires running local services",

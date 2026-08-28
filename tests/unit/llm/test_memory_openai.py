@@ -8,6 +8,7 @@ from app.llm.memory_openai import OpenAIMemoryIntelligenceProvider
 from app.memory.lifecycle import MemoryCandidateBatch, MemoryRelationshipDecision
 from app.memory.models import Memory, ScoredMemory
 from datetime import datetime, timezone
+from pydantic import ValidationError
 
 
 class Responses:
@@ -62,3 +63,14 @@ async def test_invalid_or_excess_output_cannot_proceed() -> None:
 async def test_upstream_failure_is_translated() -> None:
     with pytest.raises(MemoryIntelligenceUnavailable):
         await provider(Responses(error=TimeoutError())).extract_candidates(user_message="x")
+
+
+@pytest.mark.anyio
+async def test_structured_validation_failure_is_invalid_not_unavailable() -> None:
+    error = None
+    try:
+        MemoryCandidateBatch.model_validate({"candidates": [{"text": "x"}]})
+    except ValidationError as exc:
+        error = exc
+    with pytest.raises(MemoryIntelligenceResponseInvalid):
+        await provider(Responses(error=error)).extract_candidates(user_message="x")

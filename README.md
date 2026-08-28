@@ -111,7 +111,27 @@ Example response shape:
 
 The production adapter uses the official asynchronous [OpenAI Responses API](https://platform.openai.com/docs/api-reference/responses/create), sends system rules as `instructions`, disables response storage with `store=false`, applies an explicit timeout and output-token limit, and reads the SDK's `output_text`. The default model is [GPT-5 mini](https://platform.openai.com/docs/models/gpt-5-mini). Provider failures are translated to stable 503 responses; upstream payloads and secrets are never returned.
 
-Chat is read-only. It never creates, patches, deletes, extracts, or automatically saves memories. The deterministic provider under `tests/fakes` exists only for repeatable tests and credential-free integration demonstrations; application production wiring always selects the OpenAI adapter or the safe missing-configuration provider.
+Chat retrieval and generation remain read-only until the answer is complete. Phase 4 then runs a separate automatic memory lifecycle stage over the user message only; a newly created memory cannot influence the response that caused it, but may be retrieved on the next turn. The memory-intelligence adapter proposes structured candidates and relationships, while application services alone perform validated writes.
+
+## Phase 4 memory lifecycle
+
+The post-generation flow is extraction → deterministic policy → tenant-filtered active-memory match → relationship classification → application mutation. Actions are `create`, `duplicate`, `supersede`, `ignore`, and `ignore_sensitive`. Responses expose a `memory_processing` result and separate timing. Raw Qdrant `similarity_score` values remain unrounded in retrieval and lifecycle actions.
+
+The production memory adapter uses the OpenAI SDK's `responses.parse(..., text_format=PydanticModel)` structured-output helper with stateless requests, bounded output, `store=false`, explicit timeout, and no retries. See the official [Structured Outputs guide](https://platform.openai.com/docs/guides/structured-outputs) and [Python SDK Responses examples](https://github.com/openai/openai-python#responses-api).
+
+Normal list/search/chat matching includes `memory_status=active` inside Qdrant. Superseded points are retained and can be inspected through `GET /users/{user_id}/memories/{memory_id}/history`. Supersession is deliberately non-ACID: the new linked point is created and verified before the owner-scoped old point is marked superseded. A partial failure is reported as degraded and never as successful.
+
+Before deploying Phase 4 over a Phase 3 collection, run the idempotent migration once:
+
+```powershell
+uv run python scripts/migrate_phase4.py
+# or inside the application image
+docker compose run --rm api python -m app.memory.migrate
+```
+
+The migration backfills missing lifecycle status without fetching or replacing vectors, creates the status index, verifies the result, and publishes schema version 2 metadata last. `/ready` rejects the old schema until migration completes.
+
+The pre-provider credential guard blocks obvious disclosures such as assigned passwords, API keys, tokens, client secrets, and private keys. It intentionally is not comprehensive PII or data-loss prevention. Authentication and binding caller identity to `{user_id}` remain separate production-hardening work.
 
 ## Tenant partitioning and authentication limitation
 
@@ -147,6 +167,13 @@ curl.exe http://localhost:8000/ready
 | `AAMA_CHAT_DEFAULT_SCORE_THRESHOLD` | `0.65` |
 | `AAMA_CHAT_CONTEXT_MAX_CHARS` | `8000` |
 | `AAMA_CHAT_MESSAGE_MAX_CHARS` | `4000` |
+| `AAMA_MEMORY_AUTO_WRITE` | `true` |
+| `AAMA_MEMORY_MATCH_THRESHOLD` | `0.70` heuristic |
+| `AAMA_MEMORY_MATCH_TOP_K` | `3` |
+| `AAMA_MEMORY_INTELLIGENCE_MODEL` | `gpt-5-mini` |
+| `AAMA_MEMORY_MAX_CANDIDATES` | `5` |
+| `AAMA_MEMORY_INTELLIGENCE_TIMEOUT_SECONDS` | `30` |
+| `AAMA_MEMORY_INTELLIGENCE_MAX_OUTPUT_TOKENS` | `768` |
 
 ## Verification commands
 
@@ -165,8 +192,12 @@ uv run pytest -m model tests/model/test_fastembed_smoke.py -v
 $env:AAMA_LLM_API_KEY='your-key'
 uv run pytest -m llm tests/llm/test_openai_smoke.py -v
 
+# Optional structured memory-intelligence smoke test
+uv run pytest -m memory_llm tests/memory_llm -v
+
 # Credential-free demo: real FastEmbed/Qdrant retrieval, deterministic generation
 uv run python scripts/phase3_demo.py
+uv run python scripts/phase4_demo.py
 
 docker compose config --quiet
 docker compose ps
@@ -177,9 +208,9 @@ docker inspect --format '{{.State.Health.Status}}' (docker compose ps -q qdrant)
 
 The default suite excludes `integration`, `model`, and `llm`, so it needs neither Docker, a model download, nor hosted credentials.
 
-## Phase 3 limits
+## Phase 4 limits
 
-There is no automatic memory extraction/writeback, Mem0, authenticated identity binding, access-control policy, conversation history, conflict resolution, supersession, semantic duplicate handling, UI, or evaluated threshold recommendation. The deterministic integration generator is not presented as a production model. This project does not claim model retraining or self-learning.
+There is no Mem0, decay/aging, automatic deletion, authenticated identity binding, persistent chat history, UI, evaluation framework, model fine-tuning, or reinforcement learning. “Adaptive” means explicit retrieval and persisted lifecycle state change; it does not mean the model learns or changes weights. The configured matching threshold is a heuristic until a later evaluation phase measures it.
 
 Recommended Phase 4 order: define an evaluated memory-intelligence contract first; add offline datasets and retrieval metrics; establish duplicate/conflict/supersession policies; then consider explicit, reviewable memory extraction and writeback. Authentication should be treated as an independent production-hardening track.
 
@@ -192,3 +223,6 @@ Recommended Phase 4 order: define an evaluated memory-intelligence contract firs
 - [Phase 3 design](docs/superpowers/specs/2026-08-28-adaptive-ai-memory-agent-phase-3-design.md)
 - [Phase 3 implementation plan](docs/superpowers/plans/2026-08-28-adaptive-ai-memory-agent-phase-3.md)
 - [Phase 3 verification record](docs/phase3-verification.md)
+- [Phase 4 design](docs/superpowers/specs/2026-08-28-adaptive-ai-memory-agent-phase-4-design.md)
+- [Phase 4 implementation plan](docs/superpowers/plans/2026-08-28-adaptive-ai-memory-agent-phase-4.md)
+- [Phase 4 verification record](docs/phase4-verification.md)
