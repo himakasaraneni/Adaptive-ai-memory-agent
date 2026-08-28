@@ -20,9 +20,9 @@ async def test_initialize_creates_cosine_collection_metadata_and_indexes(
         "embedding_model": "BAAI/bge-small-en-v1.5",
         "embedding_dimensions": 2,
         "distance": "Cosine",
-        "schema_version": 1,
+        "schema_version": 2,
     }
-    assert {"user_id", "memory_type", "source"} <= set(info.payload_schema)
+    assert {"user_id", "memory_type", "source", "memory_status"} <= set(info.payload_schema)
     assert info.payload_schema["user_id"].params.is_tenant is True
 
 
