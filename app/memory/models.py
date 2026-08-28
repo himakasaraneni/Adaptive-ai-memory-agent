@@ -2,12 +2,18 @@
 
 import math
 from datetime import datetime, timezone
+from enum import StrEnum
 from typing import Annotated, Any, TypeAlias
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 JsonScalar: TypeAlias = str | int | float | bool | None
+
+
+class MemoryStatus(StrEnum):
+    ACTIVE = "active"
+    SUPERSEDED = "superseded"
 
 
 def validate_metadata(value: Any, *, filter_values: bool = False) -> dict[str, JsonScalar]:
@@ -39,6 +45,10 @@ class Memory(BaseModel):
     metadata: dict[str, JsonScalar] = Field(default_factory=dict)
     created_at: datetime
     updated_at: datetime
+    memory_status: MemoryStatus = MemoryStatus.ACTIVE
+    supersedes: UUID | None = None
+    superseded_by: UUID | None = None
+    superseded_at: datetime | None = None
 
     @field_validator("metadata", mode="before")
     @classmethod
@@ -51,6 +61,22 @@ class Memory(BaseModel):
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("timestamps must be timezone-aware")
         return value.astimezone(timezone.utc)
+
+    @field_validator("superseded_at")
+    @classmethod
+    def normalize_optional_timestamp(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        return cls.normalize_utc_timestamp(value)
+
+    @model_validator(mode="after")
+    def validate_lifecycle(self) -> "Memory":
+        if self.memory_status is MemoryStatus.ACTIVE:
+            if self.superseded_by is not None or self.superseded_at is not None:
+                raise ValueError("active memory cannot have superseded fields")
+        elif self.superseded_by is None or self.superseded_at is None:
+            raise ValueError("superseded memory requires superseded_by and superseded_at")
+        return self
 
 
 class ScoredMemory(BaseModel):

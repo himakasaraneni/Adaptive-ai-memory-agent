@@ -48,3 +48,18 @@ class LLMProviderUnavailable(ApplicationError):
 class LLMResponseInvalid(ApplicationError):
     code = "llm_response_invalid"
     message = "Language model returned an invalid response."
+
+
+class MemoryIntelligenceUnavailable(ApplicationError):
+    code = "memory_intelligence_unavailable"
+    message = "Memory intelligence is unavailable."
+
+
+class MemoryIntelligenceResponseInvalid(ApplicationError):
+    code = "memory_intelligence_response_invalid"
+    message = "Memory intelligence returned an invalid response."
+
+
+class MemoryLifecyclePartialFailure(ApplicationError):
+    code = "memory_lifecycle_partial_failure"
+    message = "Memory lifecycle processing partially failed."

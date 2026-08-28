@@ -33,4 +33,5 @@ markers = [
     "integration: requires running local services",
     "model: downloads or loads the production embedding model",
     "llm: calls the configured hosted language model",
+    "memory_llm: calls the hosted language model for memory intelligence",
 ]

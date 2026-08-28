@@ -21,6 +21,11 @@ def test_settings_have_safe_development_defaults() -> None:
     assert settings.chat_context_max_chars == 8000
     assert settings.chat_message_max_chars == 4000
     assert settings.llm_api_key is None
+    assert settings.memory_auto_write is True
+    assert settings.memory_match_threshold == 0.70
+    assert settings.memory_match_top_k == 3
+    assert settings.memory_intelligence_model == "gpt-5-mini"
+    assert settings.memory_max_candidates == 5
 
 
 def test_settings_accept_prefixed_environment_variables(monkeypatch) -> None:
@@ -55,6 +60,13 @@ def test_llm_api_key_is_stored_as_a_secret(monkeypatch) -> None:
         ("chat_default_score_threshold", 1.01),
         ("chat_context_max_chars", 255),
         ("chat_message_max_chars", 0),
+        ("memory_match_threshold", -1.01),
+        ("memory_match_top_k", 0),
+        ("memory_match_top_k", 11),
+        ("memory_max_candidates", 0),
+        ("memory_max_candidates", 11),
+        ("memory_intelligence_timeout_seconds", 0),
+        ("memory_intelligence_max_output_tokens", 0),
     ],
 )
 def test_phase3_settings_reject_invalid_bounds(field: str, value: object) -> None:
